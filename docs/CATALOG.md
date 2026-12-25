@@ -23,7 +23,7 @@ Trạng thái cập nhật 06/12/2026: các tính năng trên đã có code và 
 
 Controller nhận và validate request → Service kiểm tra quyền/nghiệp vụ → Prisma truy vấn PostgreSQL. `CatalogModule` tập hợp ba tính năng và xuất các service để module khác sử dụng. `CatalogAccessService` là nơi duy nhất quyết định quyền. DTO không nhận người tạo, quyền Admin hay thay đổi nhóm sở hữu.
 
-Không thay đổi schema/migration hiện có: các model và unique index theo tên không phân biệt hoa thường đã có sẵn. Lỗi duplicate/FK do database trả về được ánh xạ thành HTTP 409; không chỉ kiểm tra trùng bằng một truy vấn trước khi ghi.
+Migration `20261225180000_custom_units_per_record` cho phép đơn vị mặc định của Food là đơn vị danh mục hoặc nhãn nhập riêng trên Food; các tham chiếu đơn vị trong nghiệp vụ cũng lưu lựa chọn nhập riêng trên từng bản ghi. Lỗi duplicate/FK do database trả về được ánh xạ thành HTTP 409; không chỉ kiểm tra trùng bằng một truy vấn trước khi ghi.
 
 ## 3. Cài đặt và chạy
 
@@ -110,12 +110,13 @@ Tất cả endpoint có tiền tố `/it4788` và yêu cầu Bearer token. Body 
 {
   "name": "Cà rốt",
   "categoryId": "<UUID>",
-  "defaultUnitId": "<UUID>",
+  "defaultUnitId": "<UUID hoặc null>",
+  "defaultCustomUnit": "<nhãn riêng hoặc null>",
   "groupId": "<UUID nhóm, bỏ nếu dùng chung>"
 }
 ```
 
-PATCH Category: `name`, `description`. PATCH Unit: `name`, `abbreviation`. PATCH Food: `name`, `description`, `categoryId`, `defaultUnitId`, `isActive`. PATCH cần ít nhất một trường. Tên được trim, không nhận chuỗi trắng. UUID và giới hạn chiều dài được validate. Không dùng null cho trường bắt buộc.
+Food phải gửi đúng một trong `defaultUnitId` hoặc `defaultCustomUnit`. Đơn vị nhập riêng được lưu trên Food, không tạo Unit dùng chung. PATCH Food cho phép đổi qua lại bằng cách gửi cả hai field, đặt field không dùng thành `null`. PATCH Category: `name`, `description`. PATCH Unit: `name`, `abbreviation`. PATCH Food: `name`, `description`, `categoryId`, lựa chọn đơn vị, `isActive`. PATCH cần ít nhất một trường. Tên được trim, không nhận chuỗi trắng. UUID và giới hạn chiều dài được validate.
 
 ### Query danh sách
 
@@ -184,7 +185,7 @@ Unit test kiểm tra scope, quyền, quan hệ, validation, JWT, lỗi ràng bu�
 
 Kiểm tra tích hợp sau khi bổ sung đủ cấu hình development và xử lý các vấn đề ở mục 10: kiểm tra migration, chạy seed hai lần; lấy JWT từ Auth; thử CRUD với Admin, LEADER, MEMBER; thử tên trùng; xóa Category/Unit/Food đang được tham chiếu; upload/list/primary/delete với bucket thật. Kết nối database thành công chỉ xác minh khả năng kết nối và sự tồn tại của bảng, chưa chứng minh các luồng ghi dữ liệu hoặc Storage hoạt động đúng.
 
-Khi tích hợp với Nam: thống nhất JWT `sub`, secret và quy tắc quyền. Với Minh/Hoàng: sử dụng `foodId`, `unitId`, `categoryId` ổn định; khi tạo tham chiếu cần tự kiểm tra Food active và cùng scope của module mình.
+Khi tích hợp với Nam: thống nhất JWT `sub`, secret và quy tắc quyền. Với Minh/Hoàng: sử dụng `foodId`, `categoryId` ổn định và lựa chọn đơn vị theo `unitId` hoặc `customUnit`; khi tạo tham chiếu cần tự kiểm tra Food active và cùng scope của module mình.
 
 ## 9. Chỉnh sửa sau này
 

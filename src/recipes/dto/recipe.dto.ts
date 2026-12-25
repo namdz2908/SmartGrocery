@@ -2,6 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
+  IsNotEmpty,
   IsInt,
   IsNumberString,
   IsOptional,
@@ -26,8 +27,16 @@ export class RecipeIngredientDto {
   @IsUUID()
   foodId!: string;
 
+  @IsOptional()
   @IsUUID()
-  unitId!: string;
+  unitId?: string | null;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  customUnit?: string | null;
 
   @IsNumberString()
   quantity!: string;

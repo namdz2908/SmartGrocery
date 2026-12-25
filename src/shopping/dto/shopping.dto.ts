@@ -3,6 +3,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsNotEmpty,
   IsNumberString,
   IsOptional,
   IsString,
@@ -10,6 +11,7 @@ import {
   Length,
   Matches,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { PaginationDto } from '../../common/dto/pagination.dto';
@@ -39,8 +41,16 @@ export class CreateShoppingItemDto {
   @IsUUID()
   productId?: string | null;
 
+  @IsOptional()
   @IsUUID()
-  unitId!: string;
+  unitId?: string | null;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  customUnit?: string | null;
 
   @IsNumberString()
   quantityPlanned!: string;
@@ -139,7 +149,14 @@ export class UpdateShoppingItemDto {
 
   @IsOptional()
   @IsUUID()
-  unitId?: string;
+  unitId?: string | null;
+
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  customUnit?: string | null;
 
   @IsOptional()
   @IsNumberString()

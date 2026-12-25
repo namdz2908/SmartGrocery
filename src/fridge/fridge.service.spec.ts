@@ -19,6 +19,7 @@ describe('FridgeService', () => {
     assertMember: jest.fn(),
     assertFood: jest.fn(),
     assertUnit: jest.fn(),
+    assertUnitSelection: jest.fn(),
     assertProduct: jest.fn(),
   };
 

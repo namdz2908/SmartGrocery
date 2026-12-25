@@ -145,7 +145,8 @@ export class ShoppingService {
       foodId: string;
       foodName: string;
       productId: string | null;
-      unitId: string;
+      unitId: string | null;
+      customUnit: string | null;
       unitName: string;
       quantity: string;
       estimatedUnitPrice: string;
@@ -211,7 +212,8 @@ export class ShoppingService {
           foodName: item.food.name,
           productId: item.productId,
           unitId: item.unitId,
-          unitName: item.unit.abbreviation,
+          customUnit: item.customUnit,
+          unitName: this.unitName(item.unit, item.customUnit),
           quantity: item.quantityPlanned.toFixed(3),
           estimatedUnitPrice: unitPrice.toFixed(2),
           estimatedCost: itemCost.toFixed(2),
@@ -538,9 +540,22 @@ export class ShoppingService {
           });
           if (!current) throw new NotFoundException('Shopping item not found');
           const foodId = dto.foodId ?? current.foodId;
+          const unitChanged =
+            dto.unitId !== undefined || dto.customUnit !== undefined;
+          const unitId = unitChanged
+            ? dto.unitId === undefined
+              ? current.unitId
+              : dto.unitId
+            : current.unitId;
+          const customUnit = unitChanged
+            ? dto.customUnit === undefined
+              ? current.customUnit
+              : dto.customUnit
+            : current.customUnit;
           await this.validateItem(context.groupId, {
             foodId,
-            unitId: dto.unitId ?? current.unitId,
+            unitId,
+            customUnit,
             productId:
               dto.productId === undefined ? current.productId : dto.productId,
             quantityPlanned:
@@ -562,7 +577,8 @@ export class ShoppingService {
               listId,
               id: { not: itemId },
               foodId,
-              unitId: dto.unitId ?? current.unitId,
+              unitId,
+              customUnit,
               productId:
                 dto.productId === undefined ? current.productId : dto.productId,
             },
@@ -582,7 +598,8 @@ export class ShoppingService {
             data: {
               foodId: dto.foodId,
               productId: dto.productId,
-              unitId: dto.unitId,
+              unitId,
+              customUnit,
               quantityPlanned: dto.quantityPlanned,
               estimatedUnitPrice: dto.estimatedUnitPrice,
               quantityPurchased: clearsPurchase ? null : dto.quantityPurchased,
@@ -642,7 +659,7 @@ export class ShoppingService {
     )
       throw new BadRequestException('Estimated price cannot be negative');
     await this.domain.assertFood(groupId, dto.foodId);
-    await this.domain.assertUnit(dto.unitId);
+    await this.domain.assertUnitSelection(dto.unitId, dto.customUnit);
     await this.domain.assertProduct(dto.foodId, dto.productId);
   }
 
@@ -656,6 +673,7 @@ export class ShoppingService {
       foodId: dto.foodId,
       productId: dto.productId,
       unitId: dto.unitId,
+      customUnit: dto.customUnit ?? null,
       assignedToUserId,
       quantityPlanned: dto.quantityPlanned,
       estimatedUnitPrice: dto.estimatedUnitPrice,
@@ -676,7 +694,7 @@ export class ShoppingService {
   private assertNoDuplicateItems(items: CreateShoppingItemDto[]) {
     const keys = new Set<string>();
     for (const item of items) {
-      const key = `${item.foodId}:${item.productId ?? ''}:${item.unitId}`;
+      const key = `${item.foodId}:${item.productId ?? ''}:${item.unitId ?? ''}:${item.customUnit ?? ''}`;
       if (keys.has(key)) {
         throw new BadRequestException(
           'A shopping list cannot contain duplicate food, product and unit combinations',
@@ -684,6 +702,15 @@ export class ShoppingService {
       }
       keys.add(key);
     }
+  }
+
+  private unitName(
+    unit: { abbreviation: string } | null,
+    customUnit: string | null,
+  ) {
+    if (unit) return unit.abbreviation;
+    if (customUnit) return customUnit;
+    throw new ConflictException('Shopping item is missing its unit');
   }
 
   private async queueAssignmentNotification(

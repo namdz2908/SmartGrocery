@@ -202,9 +202,12 @@ export class MealPlansService {
         );
       }
       if (item.foodId) {
-        if (item.quantity == null || !item.unitId) {
+        if (
+          item.quantity == null ||
+          (Boolean(item.unitId) === Boolean(item.customUnit))
+        ) {
           throw new BadRequestException(
-            'Direct-food meal items require quantity and unitId',
+            'Direct-food meal items require quantity and exactly one unit',
           );
         }
         if (new Decimal(item.quantity).lte(0)) {
@@ -215,9 +218,13 @@ export class MealPlansService {
             'Direct-food meal items cannot specify servings',
           );
         }
-      } else if (item.quantity != null || item.unitId != null) {
+      } else if (
+        item.quantity != null ||
+        item.unitId != null ||
+        item.customUnit != null
+      ) {
         throw new BadRequestException(
-          'Recipe meal items cannot specify quantity or unitId',
+          'Recipe meal items cannot specify quantity or unit',
         );
       }
       if (item.servings != null && new Decimal(item.servings).lte(0)) {
@@ -225,7 +232,7 @@ export class MealPlansService {
       }
       if (item.foodId) {
         await this.domain.assertFood(groupId, item.foodId);
-        await this.domain.assertUnit(item.unitId!);
+        await this.domain.assertUnitSelection(item.unitId, item.customUnit);
       }
       if (item.recipeId) {
         const recipe = await this.prisma.recipe.findFirst({
@@ -245,6 +252,7 @@ export class MealPlansService {
       servings: item.servings,
       quantity: item.quantity,
       unitId: item.unitId,
+      customUnit: item.customUnit ?? null,
       note: item.note,
       sortOrder: item.sortOrder ?? 0,
     };

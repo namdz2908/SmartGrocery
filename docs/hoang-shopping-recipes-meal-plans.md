@@ -46,7 +46,7 @@ Example create request:
   "items": [
     {
       "foodId": "food-uuid",
-      "unitId": "unit-uuid",
+      "customUnit": "bó",
       "quantityPlanned": "2.500",
       "estimatedUnitPrice": "30000"
     }
@@ -56,7 +56,7 @@ Example create request:
 
 Assignment is list-level. Existing and newly added items inherit the list assignee; item DTOs do not expose separate assignment. The assignee must be a member of the same group. An assignment creates a `PENDING` `NotificationLog` with type `SHOPPING_LIST_ASSIGNED`; Minh's notification worker can later deliver that log through FCM.
 
-Lists are mutable only in `OPEN`. Allowed transitions are `OPEN -> COMPLETED`, `OPEN -> ARCHIVED`, and `COMPLETED -> ARCHIVED`; `ARCHIVED` is terminal. Completion requires every item to be `PURCHASED` or `CANCELLED`. A purchased item requires a positive `quantityPurchased`; changing it to pending/cancelled clears actual quantity and price. Identical `(foodId, productId, unitId)` entries are rejected.
+Lists are mutable only in `OPEN`. Allowed transitions are `OPEN -> COMPLETED`, `OPEN -> ARCHIVED`, and `COMPLETED -> ARCHIVED`; `ARCHIVED` is terminal. Completion requires every item to be `PURCHASED` or `CANCELLED`. A purchased item requires a positive `quantityPurchased`; changing it to pending/cancelled clears actual quantity and price. Identical `(foodId, productId, unitId/customUnit)` entries are rejected. Each line uses exactly one catalog `unitId` or custom `customUnit`; custom labels remain on that line and are never added to the shared unit catalog.
 
 Status and item mutations guard against concurrent completion with serializable transactions or expected-version predicates. Repeating a transition to the current state is idempotent. Item creation itself has no client request-id because the current schema has no idempotency-key table.
 
@@ -103,7 +103,8 @@ Endpoints:
 Each item contains exactly one payload:
 
 - Recipe: `recipeId`, with optional positive `servings`.
-- Direct food: `foodId`, positive `quantity`, and `unitId`; it cannot contain `servings`.
+- Direct food: `foodId`, positive `quantity`, and exactly one of `unitId` or
+  `customUnit`; it cannot contain `servings`.
 
 ```json
 {
@@ -123,7 +124,7 @@ Each item contains exactly one payload:
 
 There is one plan per group/date/meal period. Only `PLANNED` plans may be edited, cancelled or completed; terminal states cannot be reopened.
 
-Completing a plan consumes inventory in one serializable transaction. Recipe ingredients are scaled by `item.servings / recipe.servings`; omitted servings means one recipe batch. Direct foods use their explicit quantity. Inventory must match exact `(foodId, unitId)`, expired lots are ignored, earliest expiry is consumed first, and every deduction writes a negative `CONSUMED` `InventoryEvent`. If any demand is short, the entire transaction rolls back and the plan remains `PLANNED`. Repeated completion is idempotent.
+Completing a plan consumes inventory in one serializable transaction. Recipe ingredients are scaled by `item.servings / recipe.servings`; omitted servings means one recipe batch. Direct foods use their explicit quantity. Inventory must match exact `(foodId, unitId/customUnit)`, expired lots are ignored, earliest expiry is consumed first, and every deduction writes a negative `CONSUMED` `InventoryEvent`. If any demand is short, the entire transaction rolls back and the plan remains `PLANNED`. Repeated completion is idempotent.
 
 This transaction currently lives in the meal-plan module but writes the existing fridge and inventory-event models. Minh should review the event note/type contract before the modules are finalized.
 
@@ -137,7 +138,7 @@ This transaction currently lives in the meal-plan module but writes the existing
 
 Only planned meals in the range are included. Recipe ingredients and direct foods are aggregated, then available stock is allocated by meal date. A stock lot is usable for a meal only if its quantity is positive and `expiryDate` is null or on/after that meal date.
 
-The response contains `required`, `availableUsed`, and `missing` per exact `(foodId, unitId)`. No box/piece/bunch-to-weight conversion is inferred. The endpoint is preview-only; the client must ask for confirmation before creating or adding to a shopping list.
+The response contains `required`, `availableUsed`, and `missing` per exact `(foodId, unitId/customUnit)`. No box/piece/bunch-to-weight conversion is inferred. The endpoint is preview-only; the client must ask for confirmation before creating or adding to a shopping list.
 
 ## Meal-suggestion preview
 

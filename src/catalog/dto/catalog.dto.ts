@@ -78,7 +78,15 @@ export class CreateFoodDto {
   @MaxLength(2000)
   description?: string;
   @IsUUID() categoryId!: string;
-  @IsUUID() defaultUnitId!: string;
+  @IsOptional()
+  @IsUUID()
+  defaultUnitId?: string | null;
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  defaultCustomUnit?: string | null;
   @ValidateIf((_o, v) => v !== undefined) @IsUUID() groupId?: string;
 }
 export class UpdateFoodDto {
@@ -94,6 +102,14 @@ export class UpdateFoodDto {
   @MaxLength(2000)
   description?: string;
   @ValidateIf((_o, v) => v !== undefined) @IsUUID() categoryId?: string;
-  @ValidateIf((_o, v) => v !== undefined) @IsUUID() defaultUnitId?: string;
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @IsUUID()
+  defaultUnitId?: string | null;
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  defaultCustomUnit?: string | null;
   @ValidateIf((_o, v) => v !== undefined) @IsBoolean() isActive?: boolean;
 }

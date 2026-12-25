@@ -250,7 +250,12 @@ export class LegacyFoodController {
       ...(d.newCategory
         ? { categoryId: await this.category(d.newCategory, groupId) }
         : {}),
-      ...(d.newUnit ? { defaultUnitId: await this.unit(d.newUnit) } : {}),
+      ...(d.newUnit
+        ? {
+            defaultUnitId: await this.unit(d.newUnit),
+            defaultCustomUnit: null,
+          }
+        : {}),
     };
     // Updating fields and replacing remote images are separate operations; use image endpoints for primary selection.
     if (Object.keys(changes).length)

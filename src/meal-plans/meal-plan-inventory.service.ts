@@ -15,7 +15,8 @@ import { PrismaService } from '../database/prisma.service';
 
 interface Demand {
   foodId: string;
-  unitId: string;
+  unitId: string | null;
+  customUnit: string | null;
   quantity: Decimal;
 }
 
@@ -64,6 +65,7 @@ export class MealPlanInventoryService {
                 groupId: context.groupId,
                 foodId: demand.foodId,
                 unitId: demand.unitId,
+                customUnit: demand.customUnit,
                 quantity: { gt: 0 },
                 OR: [{ expiryDate: null }, { expiryDate: { gte: usableFrom } }],
               },
@@ -77,7 +79,7 @@ export class MealPlanInventoryService {
             );
             if (available.lt(remaining)) {
               throw new ConflictException(
-                `Insufficient usable inventory for food ${demand.foodId} in unit ${demand.unitId}`,
+                `Insufficient usable inventory for food ${demand.foodId} in unit ${demand.unitId ?? demand.customUnit}`,
               );
             }
 
@@ -142,6 +144,7 @@ export class MealPlanInventoryService {
     items: Array<{
       foodId: string | null;
       unitId: string | null;
+      customUnit: string | null;
       quantity: Decimal | null;
       servings: Decimal | null;
       recipe: {
@@ -149,31 +152,38 @@ export class MealPlanInventoryService {
         servings: Decimal | null;
         ingredients: Array<{
           foodId: string;
-          unitId: string;
+          unitId: string | null;
+          customUnit: string | null;
           quantity: Decimal;
         }>;
       } | null;
     }>,
   ): Demand[] {
     const result = new Map<string, Demand>();
-    const add = (foodId: string, unitId: string, quantity: Decimal) => {
-      const key = `${foodId}:${unitId}`;
+    const add = (
+      foodId: string,
+      unitId: string | null,
+      customUnit: string | null,
+      quantity: Decimal,
+    ) => {
+      const key = `${foodId}:${unitId ?? ''}:${customUnit ?? ''}`;
       const current = result.get(key);
       result.set(key, {
         foodId,
         unitId,
+        customUnit,
         quantity: current ? current.quantity.add(quantity) : quantity,
       });
     };
 
     for (const item of items) {
       if (item.foodId) {
-        if (!item.unitId || !item.quantity) {
+        if ((!item.unitId && !item.customUnit) || !item.quantity) {
           throw new ConflictException(
             'Direct-food meal item is missing quantity or unit',
           );
         }
-        add(item.foodId, item.unitId, item.quantity);
+        add(item.foodId, item.unitId, item.customUnit, item.quantity);
         continue;
       }
       if (!item.recipe) continue;
@@ -190,6 +200,7 @@ export class MealPlanInventoryService {
         add(
           ingredient.foodId,
           ingredient.unitId,
+          ingredient.customUnit,
           ingredient.quantity.mul(factor),
         );
       }

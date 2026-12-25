@@ -17,6 +17,7 @@ describe('RecipesService transactions', () => {
     const domain = {
       assertFood: jest.fn(),
       assertUnit: jest.fn(),
+      assertUnitSelection: jest.fn(),
       assertMember: jest.fn(),
     };
     const service = new RecipesService(prisma as never, domain as never);

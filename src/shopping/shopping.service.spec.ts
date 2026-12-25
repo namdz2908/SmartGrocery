@@ -167,6 +167,7 @@ describe('ShoppingService state transitions', () => {
     const domain = {
       assertFood: jest.fn(),
       assertUnit: jest.fn(),
+      assertUnitSelection: jest.fn(),
       assertProduct: jest.fn(),
     };
     const service = new ShoppingService(prisma as never, domain as never);

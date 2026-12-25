@@ -168,6 +168,7 @@ describe('AuthService', () => {
       passwordHash,
       emailVerifiedAt: new Date(),
       isActive: true,
+      isSystemAdmin: false,
     });
 
     const result = await service.login({
@@ -183,6 +184,7 @@ describe('AuthService', () => {
         id: 'user-id',
         email: 'person@example.com',
         fullName: 'Test User',
+        isSystemAdmin: false,
       },
     });
     expect(jwtService.signAsync).toHaveBeenCalledWith({
@@ -217,6 +219,7 @@ describe('AuthService', () => {
       passwordHash,
       emailVerifiedAt: new Date(),
       isActive: true,
+      isSystemAdmin: false,
     });
 
     await expect(

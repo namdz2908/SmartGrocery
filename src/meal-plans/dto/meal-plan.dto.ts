@@ -4,6 +4,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsNotEmpty,
   IsInt,
   Max,
   IsNumberString,
@@ -47,6 +48,13 @@ export class MealPlanItemDto {
   @IsOptional()
   @IsUUID()
   unitId?: string | null;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  customUnit?: string | null;
 
   @IsOptional()
   @IsNumberString()

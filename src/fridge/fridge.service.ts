@@ -139,7 +139,7 @@ export class FridgeService {
     await this.domain.assertMember(context);
     const today = this.today();
     const groups = await this.prisma.fridgeItem.groupBy({
-      by: ['foodId', 'unitId'],
+      by: ['foodId', 'unitId', 'customUnit'],
       where: { groupId: context.groupId, quantity: { gt: 0 } },
       _sum: { quantity: true },
       _count: { _all: true },
@@ -156,7 +156,15 @@ export class FridgeService {
         },
       }),
       this.prisma.unit.findMany({
-        where: { id: { in: [...new Set(groups.map((g) => g.unitId))] } },
+        where: {
+          id: {
+            in: [
+              ...new Set(
+                groups.flatMap((group) => (group.unitId ? [group.unitId] : [])),
+              ),
+            ],
+          },
+        },
         select: { id: true, name: true, abbreviation: true },
       }),
     ]);
@@ -168,7 +176,10 @@ export class FridgeService {
         const nearest = group._min.expiryDate;
         return {
           food: foodById.get(group.foodId) ?? { id: group.foodId },
-          unit: unitById.get(group.unitId) ?? { id: group.unitId },
+          unit: group.unitId
+            ? (unitById.get(group.unitId) ?? { id: group.unitId })
+            : null,
+          customUnit: group.customUnit,
           totalQuantity: group._sum.quantity ?? new Decimal(0),
           lotCount: group._count._all,
           nearestExpiryDate: nearest,
@@ -243,6 +254,8 @@ export class FridgeService {
   async update(context: RequestContext, id: string, dto: UpdateFridgeItemDto) {
     await this.domain.assertMember(context);
     const hasChange = [
+      dto.unitId,
+      dto.customUnit,
       dto.quantity,
       dto.expiryDate,
       dto.storageLocation,
@@ -255,6 +268,14 @@ export class FridgeService {
     const item = await this.prisma.$transaction(async (tx) => {
       const lot = await this.requireLot(tx, context, id);
       const data: Prisma.FridgeItemUncheckedUpdateManyInput = {};
+      if (dto.unitId !== undefined || dto.customUnit !== undefined) {
+        const unitId = dto.unitId === undefined ? lot.unitId : dto.unitId;
+        const customUnit =
+          dto.customUnit === undefined ? lot.customUnit : dto.customUnit;
+        await this.domain.assertUnitSelection(unitId, customUnit);
+        data.unitId = unitId;
+        data.customUnit = customUnit;
+      }
       if (dto.expiryDate !== undefined) {
         data.expiryDate =
           dto.expiryDate === null ? null : this.parseDate(dto.expiryDate);
@@ -362,6 +383,7 @@ export class FridgeService {
    */
   async consumeByFood(context: RequestContext, dto: ConsumeByFoodDto) {
     await this.domain.assertMember(context);
+    await this.domain.assertUnitSelection(dto.unitId, dto.customUnit);
     const demand = this.positive(dto.quantity);
     const today = this.today();
 
@@ -371,6 +393,7 @@ export class FridgeService {
           groupId: context.groupId,
           foodId: dto.foodId,
           unitId: dto.unitId,
+          customUnit: dto.customUnit ?? null,
           quantity: { gt: 0 },
           OR: [{ expiryDate: null }, { expiryDate: { gte: today } }],
         },
@@ -413,6 +436,7 @@ export class FridgeService {
     return {
       foodId: dto.foodId,
       unitId: dto.unitId,
+      customUnit: dto.customUnit,
       consumedQuantity: demand,
       lots: consumed,
     };
@@ -453,12 +477,13 @@ export class FridgeService {
   ): Promise<Prisma.FridgeItemUncheckedCreateInput> {
     const quantity = this.positive(dto.quantity);
     await this.domain.assertFood(context.groupId, dto.foodId);
-    await this.domain.assertUnit(dto.unitId);
+    await this.domain.assertUnitSelection(dto.unitId, dto.customUnit);
     await this.domain.assertProduct(dto.foodId, dto.productId);
     return {
       groupId: context.groupId,
       foodId: dto.foodId,
       unitId: dto.unitId,
+      customUnit: dto.customUnit ?? null,
       productId: dto.productId ?? null,
       createdByUserId: context.userId,
       quantity,
@@ -475,7 +500,14 @@ export class FridgeService {
   ) {
     const lot = await tx.fridgeItem.findFirst({
       where: { id, groupId: context.groupId },
-      select: { id: true, foodId: true, quantity: true, expiryDate: true },
+      select: {
+        id: true,
+        foodId: true,
+        unitId: true,
+        customUnit: true,
+        quantity: true,
+        expiryDate: true,
+      },
     });
     if (!lot) throw new NotFoundException('Không tìm thấy lô thực phẩm');
     return lot;

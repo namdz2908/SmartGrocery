@@ -10,7 +10,8 @@ interface Demand {
   date: Date;
   foodId: string;
   foodName: string;
-  unitId: string;
+  unitId: string | null;
+  customUnit: string | null;
   unitName: string;
   quantity: Decimal;
 }
@@ -58,7 +59,11 @@ export class ShoppingSuggestionsService {
     for (const plan of plans) {
       for (const item of plan.items) {
         if (item.foodId) {
-          if (!item.quantity || !item.unitId || !item.unit) {
+          if (
+            !item.quantity ||
+            (Boolean(item.unitId) === Boolean(item.customUnit)) ||
+            (item.unitId !== null && !item.unit)
+          ) {
             warnings.push(
               `Meal item ${item.id} (${item.food?.name ?? item.foodId}) is missing quantity/unit and was not included`,
             );
@@ -69,7 +74,8 @@ export class ShoppingSuggestionsService {
             foodId: item.foodId,
             foodName: item.food?.name ?? item.foodId,
             unitId: item.unitId,
-            unitName: item.unit.abbreviation,
+            customUnit: item.customUnit,
+            unitName: item.unit?.abbreviation ?? item.customUnit!,
             quantity: item.quantity,
           });
           continue;
@@ -91,7 +97,8 @@ export class ShoppingSuggestionsService {
             foodId: ingredient.foodId,
             foodName: ingredient.food.name,
             unitId: ingredient.unitId,
-            unitName: ingredient.unit.abbreviation,
+            customUnit: ingredient.customUnit,
+            unitName: ingredient.unit?.abbreviation ?? ingredient.customUnit!,
             quantity: ingredient.quantity.mul(factor),
           });
         }
@@ -104,12 +111,18 @@ export class ShoppingSuggestionsService {
         quantity: { gt: 0 },
         OR: [{ expiryDate: null }, { expiryDate: { gte: from } }],
       },
-      select: { foodId: true, unitId: true, quantity: true, expiryDate: true },
+      select: {
+        foodId: true,
+        unitId: true,
+        customUnit: true,
+        quantity: true,
+        expiryDate: true,
+      },
       orderBy: [{ expiryDate: 'asc' }, { addedAt: 'asc' }],
     });
     const lots = new Map<string, StockLot[]>();
     for (const stock of fridge) {
-      const key = this.key(stock.foodId, stock.unitId);
+      const key = this.key(stock.foodId, stock.unitId, stock.customUnit);
       const values = lots.get(key) ?? [];
       values.push({ expiryDate: stock.expiryDate, quantity: stock.quantity });
       lots.set(key, values);
@@ -121,7 +134,8 @@ export class ShoppingSuggestionsService {
       {
         foodId: string;
         foodName: string;
-        unitId: string;
+        unitId: string | null;
+        customUnit: string | null;
         unit: string;
         required: Decimal;
         availableUsed: Decimal;
@@ -129,11 +143,12 @@ export class ShoppingSuggestionsService {
       }
     >();
     for (const demand of demands) {
-      const key = this.key(demand.foodId, demand.unitId);
+      const key = this.key(demand.foodId, demand.unitId, demand.customUnit);
       const entry = result.get(key) ?? {
         foodId: demand.foodId,
         foodName: demand.foodName,
         unitId: demand.unitId,
+        customUnit: demand.customUnit,
         unit: demand.unitName,
         required: new Decimal(0),
         availableUsed: new Decimal(0),
@@ -172,15 +187,19 @@ export class ShoppingSuggestionsService {
         mutation:
           'preview-only; user confirmation is required before creating or updating a shopping list',
         units:
-          'inventory is matched only by identical foodId and unitId; no implicit conversion',
+          'inventory is matched only by identical foodId and unit selection; no implicit conversion',
         expiry:
           'a stock lot is usable only when it has no expiry date or expires on/after the meal date',
       },
     };
   }
 
-  private key(foodId: string, unitId: string) {
-    return `${foodId}:${unitId}`;
+  private key(
+    foodId: string,
+    unitId: string | null,
+    customUnit: string | null,
+  ) {
+    return `${foodId}:${unitId ?? ''}:${customUnit ?? ''}`;
   }
 
   private date(value: string) {

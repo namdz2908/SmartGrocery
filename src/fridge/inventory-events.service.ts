@@ -23,6 +23,7 @@ const inventoryEventInclude = {
       id: true,
       expiryDate: true,
       storageLocation: true,
+      customUnit: true,
       unit: { select: { id: true, name: true, abbreviation: true } },
     },
   },

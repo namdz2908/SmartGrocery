@@ -165,7 +165,7 @@ export class RecipesService {
       if (new Decimal(item.quantity).lte(0))
         throw new BadRequestException('Ingredient quantity must be positive');
       await this.domain.assertFood(groupId, item.foodId, globalOnly);
-      await this.domain.assertUnit(item.unitId);
+      await this.domain.assertUnitSelection(item.unitId, item.customUnit);
     }
   }
 
@@ -173,6 +173,7 @@ export class RecipesService {
     return {
       foodId: item.foodId,
       unitId: item.unitId,
+      customUnit: item.customUnit ?? null,
       quantity: item.quantity,
       note: item.note,
       sortOrder: item.sortOrder ?? 0,

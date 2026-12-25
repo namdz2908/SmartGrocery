@@ -111,4 +111,55 @@ describe('MealPlanInventoryService', () => {
     expect(tx.inventoryEvent.create).not.toHaveBeenCalled();
     expect(tx.mealPlan.updateMany).not.toHaveBeenCalled();
   });
+
+  it('consumes only inventory with the same custom unit selection', async () => {
+    const customPlan = {
+      ...plan,
+      items: [
+        {
+          foodId: 'carrot',
+          unitId: null,
+          customUnit: 'nắm',
+          quantity: new Decimal(2),
+          servings: null,
+          recipe: null,
+        },
+      ],
+    };
+    const tx = {
+      mealPlan: {
+        findFirst: jest.fn().mockResolvedValue(customPlan),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue(customPlan),
+      },
+      fridgeItem: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'lot-custom', quantity: new Decimal(2) }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      inventoryEvent: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      $transaction: jest.fn((action: (client: typeof tx) => unknown) =>
+        action(tx),
+      ),
+    };
+    const service = new MealPlanInventoryService(
+      prisma as never,
+      { assertMember: jest.fn() } as never,
+    );
+
+    await service.complete(context, 'plan-a');
+
+    expect(tx.fridgeItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          foodId: 'carrot',
+          unitId: null,
+          customUnit: 'nắm',
+        }),
+      }),
+    );
+  });
 });

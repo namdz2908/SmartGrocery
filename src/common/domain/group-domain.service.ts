@@ -130,6 +130,23 @@ export class GroupDomainService {
     if (!unit) throw new NotFoundException('Unit not found');
   }
 
+  async assertUnitSelection(
+    unitId: string | null | undefined,
+    customUnit: string | null | undefined,
+  ): Promise<void> {
+    const hasUnitId = Boolean(unitId);
+    const hasCustomUnit = Boolean(customUnit?.trim());
+    if (customUnit != null && !hasCustomUnit) {
+      throw new BadRequestException('Custom unit cannot be empty');
+    }
+    if (hasUnitId === hasCustomUnit) {
+      throw new BadRequestException(
+        'Provide exactly one catalog unit or custom unit',
+      );
+    }
+    if (unitId) await this.assertUnit(unitId);
+  }
+
   async assertProduct(
     foodId: string,
     productId?: string | null,

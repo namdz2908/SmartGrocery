@@ -92,6 +92,7 @@ export class MealSuggestionsService {
         select: {
           foodId: true,
           unitId: true,
+          customUnit: true,
           quantity: true,
           expiryDate: true,
         },
@@ -100,7 +101,7 @@ export class MealSuggestionsService {
 
     const stock = new Map<string, Stock>();
     for (const lot of fridge) {
-      const key = this.key(lot.foodId, lot.unitId);
+      const key = this.key(lot.foodId, lot.unitId, lot.customUnit);
       const current = stock.get(key) ?? {
         total: new Decimal(0),
         expiringSoon: new Decimal(0),
@@ -147,7 +148,11 @@ export class MealSuggestionsService {
       const ingredients = recipe.ingredients.map((ingredient) => {
         const required = ingredient.quantity.mul(factor);
         const available = stock.get(
-          this.key(ingredient.foodId, ingredient.unitId),
+          this.key(
+            ingredient.foodId,
+            ingredient.unitId,
+            ingredient.customUnit,
+          ),
         ) ?? { total: new Decimal(0), expiringSoon: new Decimal(0) };
         const usable = Decimal.min(available.total, required);
         const missing = required.sub(usable);
@@ -159,7 +164,8 @@ export class MealSuggestionsService {
           foodId: ingredient.foodId,
           foodName: ingredient.food.name,
           unitId: ingredient.unitId,
-          unit: ingredient.unit.abbreviation,
+          customUnit: ingredient.customUnit,
+          unit: ingredient.unit?.abbreviation ?? ingredient.customUnit!,
           required: required.toFixed(3),
           available: available.total.toFixed(3),
           missing: missing.toFixed(3),
@@ -202,7 +208,7 @@ export class MealSuggestionsService {
       policy: {
         mutation: 'preview-only; inventory is not changed',
         units:
-          'ingredients match inventory only when foodId and unitId are identical',
+          'ingredients match inventory only when food and unit selection are identical',
         expiry:
           'expired lots are ignored; lots expiring within three days are used as a ranking signal',
         dietaryPreferences:
@@ -211,8 +217,12 @@ export class MealSuggestionsService {
     };
   }
 
-  private key(foodId: string, unitId: string) {
-    return `${foodId}:${unitId}`;
+  private key(
+    foodId: string,
+    unitId: string | null,
+    customUnit: string | null,
+  ) {
+    return `${foodId}:${unitId ?? ''}:${customUnit ?? ''}`;
   }
 
   private startOfUtcDay(value: Date): Date {

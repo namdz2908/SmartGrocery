@@ -83,15 +83,28 @@ export class FoodService {
   }
   private async relations(
     categoryId: string,
-    defaultUnitId: string,
+    defaultUnitId: string | null | undefined,
+    defaultCustomUnit: string | null | undefined,
     groupId: string | null,
   ) {
     const [category, unit] = await Promise.all([
       this.db.category.findUnique({ where: { id: categoryId } }),
-      this.db.unit.findUnique({ where: { id: defaultUnitId } }),
+      defaultUnitId
+        ? this.db.unit.findUnique({ where: { id: defaultUnitId } })
+        : Promise.resolve(null),
     ]);
-    if (!category || !unit)
-      throw new BadRequestException('Category or unit does not exist');
+    if (!category) throw new BadRequestException('Category does not exist');
+    const hasCustomUnit = Boolean(defaultCustomUnit?.trim());
+    if (
+      (defaultCustomUnit != null && !hasCustomUnit) ||
+      Boolean(defaultUnitId) === hasCustomUnit
+    ) {
+      throw new BadRequestException(
+        'Provide exactly one catalog unit or custom default unit',
+      );
+    }
+    if (defaultUnitId && !unit)
+      throw new BadRequestException('Unit does not exist');
     if (category.groupId !== null && category.groupId !== groupId)
       throw new BadRequestException(
         'Category must be global or belong to the same group',
@@ -102,6 +115,7 @@ export class FoodService {
     await this.relations(
       dto.categoryId,
       dto.defaultUnitId,
+      dto.defaultCustomUnit,
       dto.groupId ?? null,
     );
     return catalogWrite(() =>
@@ -115,9 +129,20 @@ export class FoodService {
     requireChanges(dto);
     const row = await this.get(actor, id);
     await this.access.write(actor, row.groupId);
+    const unitChanged =
+      dto.defaultUnitId !== undefined || dto.defaultCustomUnit !== undefined;
     await this.relations(
       dto.categoryId ?? row.categoryId,
-      dto.defaultUnitId ?? row.defaultUnitId,
+      unitChanged
+        ? dto.defaultUnitId === undefined
+          ? row.defaultUnitId
+          : dto.defaultUnitId
+        : row.defaultUnitId,
+      unitChanged
+        ? dto.defaultCustomUnit === undefined
+          ? row.defaultCustomUnit
+          : dto.defaultCustomUnit
+        : row.defaultCustomUnit,
       row.groupId,
     );
     return catalogWrite(() =>

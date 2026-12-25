@@ -6,6 +6,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
@@ -48,8 +49,16 @@ export class CreateFridgeItemDto {
   @IsUUID()
   foodId!: string;
 
+  @IsOptional()
   @IsUUID()
-  unitId!: string;
+  unitId?: string | null;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  customUnit?: string | null;
 
   @IsOptional()
   @IsUUID()
@@ -85,6 +94,17 @@ export class BulkCreateFridgeItemsDto {
 }
 
 export class UpdateFridgeItemDto {
+  @IsOptional()
+  @IsUUID()
+  unitId?: string | null;
+
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  customUnit?: string | null;
+
   /** Đặt lại số lượng (kiểm kê). Chênh lệch được ghi thành sự kiện ADJUSTED. */
   @IsOptional()
   @Matches(QUANTITY_PATTERN, { message: `quantity ${QUANTITY_MESSAGE}` })
@@ -136,8 +156,16 @@ export class ConsumeByFoodDto {
   @IsUUID()
   foodId!: string;
 
+  @IsOptional()
   @IsUUID()
-  unitId!: string;
+  unitId?: string | null;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  customUnit?: string | null;
 
   @Matches(QUANTITY_PATTERN, { message: `quantity ${QUANTITY_MESSAGE}` })
   quantity!: string;

@@ -22,6 +22,7 @@ const profileSelect = {
   timezone: true,
   avatarStoragePath: true,
   emailVerifiedAt: true,
+  isSystemAdmin: true,
   createdAt: true,
   updatedAt: true,
 };

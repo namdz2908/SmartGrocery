@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -90,5 +91,26 @@ describe('GroupDomainService', () => {
     await expect(
       service.assertFood('group-a', 'private-food-b'),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('requires exactly one valid catalog or custom unit selection', async () => {
+    const findUnique = jest.fn().mockResolvedValue({ id: 'unit-a' });
+    const service = new GroupDomainService(
+      { unit: { findUnique } } as never,
+    );
+
+    await expect(
+      service.assertUnitSelection('unit-a', null),
+    ).resolves.toBeUndefined();
+    await expect(
+      service.assertUnitSelection(null, 'bunch'),
+    ).resolves.toBeUndefined();
+    await expect(
+      service.assertUnitSelection('unit-a', 'bunch'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.assertUnitSelection(null, '   '),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(findUnique).toHaveBeenCalledTimes(1);
   });
 });

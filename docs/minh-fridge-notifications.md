@@ -50,7 +50,7 @@ Không thay đổi `prisma/schema.prisma` hay thêm migration mới; toàn bộ 
 | Method | Đường dẫn | Mô tả |
 | --- | --- | --- |
 | `GET` | `/fridge-items` | Danh sách lô còn hàng (`quantity > 0` mặc định). Hỗ trợ lọc `foodId`, `categoryId`, `search`, `storageLocation`, `status=EXPIRED\|EXPIRING\|FRESH\|NO_EXPIRY`, `expiringWithinDays` (mặc định 3), `includeEmpty`, `sortBy=expiryDate\|addedAt`, `sortOrder=asc\|desc`, `page`, `pageSize` |
-| `GET` | `/fridge-items/summary` | Gom theo `(foodId, unitId)`: tổng số lượng, số lô, hạn gần nhất, trạng thái hạn |
+| `GET` | `/fridge-items/summary` | Gom theo `(foodId, unitId, customUnit)`: tổng số lượng, số lô, hạn gần nhất, trạng thái hạn |
 | `GET` | `/fridge-items/expiring?days=3` | Danh sách lô đã hoặc sắp hết hạn trong `days` ngày tới |
 | `GET` | `/fridge-items/:id` | Chi tiết một lô kèm 20 sự kiện tiêu thụ gần nhất |
 | `POST` | `/fridge-items` | Thêm một lô mới (`quantity` dạng chuỗi số dương `Decimal(12,3)`, `expiryDate` dạng `YYYY-MM-DD`) |
@@ -58,7 +58,7 @@ Không thay đổi `prisma/schema.prisma` hay thêm migration mới; toàn bộ 
 | `PATCH` | `/fridge-items/:id` | Cập nhật `expiryDate`, `storageLocation`, `note`, hoặc kiểm kê `quantity` (ghi sự kiện `ADJUSTED` nếu số lượng thay đổi) |
 | `POST` | `/fridge-items/:id/consume` | Dùng một phần/toàn bộ lô, ghi sự kiện `CONSUMED` (delta âm) |
 | `POST` | `/fridge-items/:id/discard` | Bỏ một phần hoặc toàn bộ lô (bỏ trống `quantity` = bỏ hết). Tự động ghi `EXPIRED` nếu lô đã quá hạn, ngược lại ghi `DISCARDED` |
-| `POST` | `/fridge-items/consume-by-food` | Dùng theo `(foodId, unitId, quantity)` — tự động trừ dần theo **FEFO** (hết hạn sớm trước), bỏ qua lô quá hạn, rollback nếu không đủ |
+| `POST` | `/fridge-items/consume-by-food` | Dùng theo `(foodId, unitId hoặc customUnit, quantity)` — tự động trừ dần theo **FEFO** (hết hạn sớm trước), bỏ qua lô quá hạn, rollback nếu không đủ |
 | `DELETE` | `/fridge-items/:id` | Xóa lô nhập sai (người tạo hoặc `LEADER`); các bản ghi lịch sử vẫn được giữ lại (`fridgeItemId = null`) |
 
 ## 4. API Lịch sử tiêu thụ (`/it4788/inventory-events`)
