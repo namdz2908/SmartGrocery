@@ -1,0 +1,223 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/client';
+import { GroupDomainService } from '../common/domain/group-domain.service';
+import type { RequestContext } from '../common/dto/pagination.dto';
+import { PrismaService } from '../database/prisma.service';
+import { MealSuggestionDto } from './dto/meal-plan.dto';
+
+interface Stock {
+  total: Decimal;
+  expiringSoon: Decimal;
+}
+
+@Injectable()
+export class MealSuggestionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly domain: GroupDomainService,
+  ) {}
+
+  async preview(context: RequestContext, dto: MealSuggestionDto) {
+    await this.domain.assertMember(context);
+    const requestedServings = dto.servings
+      ? new Decimal(dto.servings)
+      : undefined;
+    if (requestedServings?.lte(0)) {
+      throw new BadRequestException('Servings must be positive');
+    }
+
+    let dietaryTagIds = dto.dietaryTagIds;
+    let allergenIds = dto.allergenIds;
+    if (!dietaryTagIds || !allergenIds) {
+      const preferenceClient = (
+        this.prisma as typeof this.prisma & {
+          userDietaryPreference?: {
+            findMany: (args: unknown) => Promise<Array<{ dietaryTagId: string }>>;
+          };
+          userAllergenAvoidance?: {
+            findMany: (args: unknown) => Promise<Array<{ allergenId: string }>>;
+          };
+        }
+      );
+      const preferences = preferenceClient.userDietaryPreference
+        ? await preferenceClient.userDietaryPreference.findMany({
+            where: { userId: context.userId },
+            select: { dietaryTagId: true },
+          })
+        : [];
+      const avoidances = preferenceClient.userAllergenAvoidance
+        ? await preferenceClient.userAllergenAvoidance.findMany({
+            where: { userId: context.userId },
+            select: { allergenId: true },
+          })
+        : [];
+      dietaryTagIds ??= preferences.map((item) => item.dietaryTagId);
+      allergenIds ??= avoidances.map((item) => item.allergenId);
+    }
+    dietaryTagIds ??= [];
+    allergenIds ??= [];
+
+    const today = this.startOfUtcDay(new Date());
+    const soon = new Date(today);
+    soon.setUTCDate(soon.getUTCDate() + 3);
+    const [recipes, fridge] = await Promise.all([
+      this.prisma.recipe.findMany({
+        where: {
+          OR: [{ groupId: null }, { groupId: context.groupId }],
+          ingredients: { some: {} },
+        },
+        include: {
+          ingredients: {
+            include: {
+              food: {
+                include: {
+                  allergens: { include: { allergen: true } },
+                  dietaryTags: { include: { dietaryTag: true } },
+                  nutrition: true,
+                },
+              },
+              unit: true,
+            },
+            orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+          },
+          dietaryTags: { include: { dietaryTag: true } },
+        },
+      }),
+      this.prisma.fridgeItem.findMany({
+        where: {
+          groupId: context.groupId,
+          quantity: { gt: 0 },
+          OR: [{ expiryDate: null }, { expiryDate: { gte: today } }],
+        },
+        select: {
+          foodId: true,
+          unitId: true,
+          quantity: true,
+          expiryDate: true,
+        },
+      }),
+    ]);
+
+    const stock = new Map<string, Stock>();
+    for (const lot of fridge) {
+      const key = this.key(lot.foodId, lot.unitId);
+      const current = stock.get(key) ?? {
+        total: new Decimal(0),
+        expiringSoon: new Decimal(0),
+      };
+      current.total = current.total.add(lot.quantity);
+      if (lot.expiryDate && lot.expiryDate <= soon) {
+        current.expiringSoon = current.expiringSoon.add(lot.quantity);
+      }
+      stock.set(key, current);
+    }
+
+    const eligibleRecipes = recipes.filter((recipe) => {
+      const recipeTags = new Set(
+        (recipe.dietaryTags ?? []).map((item) => item.dietaryTagId),
+      );
+      if (
+        dietaryTagIds.length > 0 &&
+        !dietaryTagIds.every((tagId) => recipeTags.has(tagId))
+      ) {
+        return false;
+      }
+      const avoid = new Set(allergenIds);
+      if (avoid.size === 0) return true;
+      return !recipe.ingredients.some((ingredient) =>
+        (ingredient.food?.allergens ?? []).some((item) =>
+          avoid.has(item.allergenId),
+        ),
+      );
+    });
+
+    const suggestions = eligibleRecipes.map((recipe) => {
+      let factor = new Decimal(1);
+      const warnings: string[] = [];
+      if (requestedServings != null) {
+        if (recipe.servings == null || recipe.servings.lte(0)) {
+          warnings.push('Recipe has no base servings; quantities are unscaled');
+        } else {
+          factor = requestedServings.div(recipe.servings);
+        }
+      }
+
+      let coverageSum = new Decimal(0);
+      let expiringPriority = new Decimal(0);
+      const ingredients = recipe.ingredients.map((ingredient) => {
+        const required = ingredient.quantity.mul(factor);
+        const available = stock.get(
+          this.key(ingredient.foodId, ingredient.unitId),
+        ) ?? { total: new Decimal(0), expiringSoon: new Decimal(0) };
+        const usable = Decimal.min(available.total, required);
+        const missing = required.sub(usable);
+        coverageSum = coverageSum.add(usable.div(required));
+        expiringPriority = expiringPriority.add(
+          Decimal.min(available.expiringSoon, required).div(required),
+        );
+        return {
+          foodId: ingredient.foodId,
+          foodName: ingredient.food.name,
+          unitId: ingredient.unitId,
+          unit: ingredient.unit.abbreviation,
+          required: required.toFixed(3),
+          available: available.total.toFixed(3),
+          missing: missing.toFixed(3),
+        };
+      });
+      const coverage = coverageSum.div(recipe.ingredients.length).mul(100);
+      return {
+        recipeId: recipe.id,
+        recipeName: recipe.name,
+        scope: recipe.groupId == null ? 'COMMON' : 'GROUP',
+        requestedServings: requestedServings?.toFixed(2) ?? null,
+        coveragePercent: coverage.toDecimalPlaces(1).toNumber(),
+        canCookNow: ingredients.every((item) =>
+          new Decimal(item.missing).eq(0),
+        ),
+        expiringSoonScore: expiringPriority.toDecimalPlaces(3).toNumber(),
+        ingredients,
+        warnings,
+      };
+    });
+
+    suggestions.sort(
+      (a, b) =>
+        Number(b.canCookNow) - Number(a.canCookNow) ||
+        b.coveragePercent - a.coveragePercent ||
+        b.expiringSoonScore - a.expiringSoonScore ||
+        a.recipeName.localeCompare(b.recipeName),
+    );
+
+    return {
+      suggestions: suggestions.slice(0, dto.maxResults ?? 10),
+      dietary: {
+        appliedTagIds: dietaryTagIds,
+        excludedAllergenIds: allergenIds,
+        source: dto.dietaryTagIds || dto.allergenIds
+          ? 'REQUEST'
+          : 'USER_PREFERENCES',
+        matchedRecipeCount: eligibleRecipes.length,
+      },
+      policy: {
+        mutation: 'preview-only; inventory is not changed',
+        units:
+          'ingredients match inventory only when foodId and unitId are identical',
+        expiry:
+          'expired lots are ignored; lots expiring within three days are used as a ranking signal',
+        dietaryPreferences:
+          'recipe dietary tags and ingredient allergens are filtered using request values or saved user preferences',
+      },
+    };
+  }
+
+  private key(foodId: string, unitId: string) {
+    return `${foodId}:${unitId}`;
+  }
+
+  private startOfUtcDay(value: Date): Date {
+    return new Date(
+      Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()),
+    );
+  }
+}

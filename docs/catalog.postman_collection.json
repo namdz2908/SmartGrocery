@@ -1,0 +1,419 @@
+{
+  "info": {
+    "name": "Smart Grocery - Le Kim Tinh Catalog",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/it4788"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "groupId",
+      "value": ""
+    },
+    {
+      "key": "categoryId",
+      "value": ""
+    },
+    {
+      "key": "unitId",
+      "value": ""
+    },
+    {
+      "key": "foodId",
+      "value": ""
+    },
+    {
+      "key": "imageId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "categories",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/categories?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Create shared (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rau củ\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/categories/{{categoryId}}"
+          }
+        },
+        {
+          "name": "Update",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/categories/{{categoryId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tên mới\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/categories/{{categoryId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "units",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/units?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Create shared (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/units",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Kilôgam\",\n  \"abbreviation\": \"kg\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/units/{{unitId}}"
+          }
+        },
+        {
+          "name": "Update",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/units/{{unitId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Kilôgam mới\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/units/{{unitId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "foods",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/foods?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Create shared (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/foods",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cà rốt\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"defaultUnitId\": \"{{unitId}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/foods/{{foodId}}"
+          }
+        },
+        {
+          "name": "Update",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/foods/{{foodId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": false\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/foods/{{foodId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Group food",
+      "item": [
+        {
+          "name": "List group",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/foods?groupId={{groupId}}"
+          }
+        },
+        {
+          "name": "Create group (LEADER)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/foods",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cà rốt nhóm\",\n  \"groupId\": \"{{groupId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"defaultUnitId\": \"{{unitId}}\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Images",
+      "item": [
+        {
+          "name": "Upload image",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/foods/{{foodId}}/images",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List signed URLs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/foods/{{foodId}}/images"
+          }
+        },
+        {
+          "name": "Set primary",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/foods/{{foodId}}/images/{{imageId}}/primary"
+          }
+        },
+        {
+          "name": "Delete",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/foods/{{foodId}}/images/{{imageId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Course API",
+      "item": [
+        {
+          "name": "Create category",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/category",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rau\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Rename category",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/category",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"oldName\": \"Rau\",\n  \"newName\": \"Rau củ\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create unit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/unit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unitName\": \"kg\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create food",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/food",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cà rốt\",\n  \"foodCategoryName\": \"Rau củ\",\n  \"unitName\": \"kg\",\n  \"groupId\": \"{{groupId}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Update food",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/food",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cà rốt\",\n  \"newName\": \"Cà rốt mới\",\n  \"groupId\": \"{{groupId}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Group foods",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/food?groupId={{groupId}}"
+          }
+        },
+        {
+          "name": "Logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/admin/logs"
+          }
+        }
+      ]
+    }
+  ]
+}
