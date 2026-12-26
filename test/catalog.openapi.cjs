@@ -36,7 +36,13 @@ async function check() {
       document.components.schemas.CreateFoodDto.required.includes('categoryId'),
     );
     assert.ok(
-      document.components.schemas.CreateFoodDto.required.includes(
+      document.components.schemas.CreateFoodDto.properties.defaultUnitId,
+    );
+    assert.ok(
+      document.components.schemas.CreateFoodDto.properties.defaultCustomUnit,
+    );
+    assert.ok(
+      !document.components.schemas.CreateFoodDto.required.includes(
         'defaultUnitId',
       ),
     );
