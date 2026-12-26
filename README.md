@@ -8,6 +8,10 @@ Phân quyền Admin hệ thống và API quản lý tài khoản: [docs/AUTHORIZ
 
 Chạy lần đầu: `npm ci`; chỉ tạo `.env` từ `.env.example` nếu chưa có file. Bổ sung `DATABASE_URL`, cấu hình JWT và email trước khi chạy toàn ứng dụng. `PORT` và `DATABASE_URL` riêng lẻ chưa đủ; Auth cấp access/refresh token khi đăng nhập thành công. Không commit `.env` hoặc thông tin đăng nhập thật.
 
+Với Gmail, dùng `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=465`, `MAIL_USER` và `MAIL_FROM` là cùng địa chỉ Gmail; `MAIL_PASS` phải là Google App Password (không dùng mật khẩu đăng nhập Gmail). Khi triển khai trên Render, đặt các biến trong Environment của dịch vụ Backend rồi redeploy; không đưa App Password vào source code hoặc chat.
+
+Đăng ký lưu tài khoản và mã trước, sau đó gửi email xác minh bất đồng bộ để SMTP chậm không làm timeout request. API trả `verificationEmailStatus: PENDING`; lỗi gửi email được ghi log và người dùng có thể yêu cầu gửi lại mã.
+
 Sau khi cấu hình: `npm run db:generate`, `npm run build`, `npm run start:dev`. Chỉ chạy migration/seed khi đã xác nhận database development; đọc lưu ý về seed trong tài liệu bàn giao trước khi chạy với dữ liệu có sẵn. Kiểm thử CRUD/Storage thật vẫn đang chờ nghiệm thu.
 
 Swagger: `/it4788/docs`. Kiểm thử: `npm run test:catalog`, `npm run test:catalog:http`; sau build chạy thêm `npm run test:catalog:openapi`. Các test này không cần database thật; HTTP test dùng Prisma mock. Thao tác ảnh với dịch vụ thật cần cấu hình Supabase Storage riêng.

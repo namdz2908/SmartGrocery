@@ -5,39 +5,61 @@ import { MailerModule } from '@nestjs-modules/mailer';
 import { HandlebarsAdapter } from '@nestjs-modules/mailer/dist/adapters/handlebars.adapter';
 import { MailService } from './mail.service';
 
-@Module({
-    imports: [
-        MailerModule.forRootAsync({
-            imports: [ConfigModule],
-            inject: [ConfigService],
-            useFactory: (configService: ConfigService) => {
-                const port = Number(configService.getOrThrow<string>('MAIL_PORT'));
+export function normalizeSmtpPassword(host: string, password: string): string {
+  const trimmedPassword = password.trim();
+  return host.trim().toLowerCase() === 'smtp.gmail.com'
+    ? trimmedPassword.replace(/\s/g, '')
+    : trimmedPassword;
+}
 
-                return {
-                    transport: {
-                        host: configService.getOrThrow<string>('MAIL_HOST'),
-                        port,
-                        secure: true,
-                        auth: {
-                            user: configService.getOrThrow<string>('MAIL_USER'),
-                            pass: configService.getOrThrow<string>('MAIL_PASS'),
-                        },
-                    },
-                    defaults: {
-                        from: configService.getOrThrow<string>('MAIL_FROM'),
-                    },
-                    template: {
-                        dir: join(__dirname, 'templates'),
-                        adapter: new HandlebarsAdapter(),
-                        options: {
-                            strict: true,
-                        },
-                    },
-                };
+@Module({
+  imports: [
+    MailerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const host = configService.getOrThrow<string>('MAIL_HOST').trim();
+        const port = Number(
+          configService.getOrThrow<string>('MAIL_PORT').trim(),
+        );
+        if (!Number.isInteger(port) || port < 1 || port > 65535) {
+          throw new Error('MAIL_PORT must be a valid TCP port');
+        }
+
+        const password = normalizeSmtpPassword(
+          host,
+          configService.getOrThrow<string>('MAIL_PASS'),
+        );
+
+        return {
+          transport: {
+            host,
+            port,
+            secure: port === 465,
+            requireTLS: port === 587,
+            connectionTimeout: 10_000,
+            greetingTimeout: 10_000,
+            socketTimeout: 15_000,
+            auth: {
+              user: configService.getOrThrow<string>('MAIL_USER').trim(),
+              pass: password,
             },
-        }),
-    ],
-    providers: [MailService],
-    exports: [MailService],
+          },
+          defaults: {
+            from: configService.getOrThrow<string>('MAIL_FROM').trim(),
+          },
+          template: {
+            dir: join(__dirname, 'templates'),
+            adapter: new HandlebarsAdapter(),
+            options: {
+              strict: true,
+            },
+          },
+        };
+      },
+    }),
+  ],
+  providers: [MailService],
+  exports: [MailService],
 })
-export class MailModule { }
+export class MailModule {}

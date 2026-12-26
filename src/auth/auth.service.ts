@@ -1,8 +1,12 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   InternalServerErrorException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -14,6 +18,7 @@ import {
   LogoutDto,
   RefreshTokenDto,
   RegisterDto,
+  SendVerificationCodeDto,
   VerifyEmailDto,
 } from './dto/auth.dto';
 import {
@@ -23,8 +28,14 @@ import {
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { MailService } from '../mail/mail.service';
 
+const VERIFICATION_CODE_TTL_MS = 5 * 60 * 1000;
+const VERIFICATION_EMAIL_RESEND_WINDOW_MS = 60 * 1000;
+const MAX_VERIFICATION_EMAILS_PER_WINDOW = 2;
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
@@ -76,7 +87,7 @@ export class AuthService {
         verificationTokens: {
           create: {
             tokenHash: tokenHash,
-            expiresAt: new Date(Date.now() + 300000), // mã hết hạn sau 5 phút (300000 ms)
+            expiresAt: new Date(Date.now() + VERIFICATION_CODE_TTL_MS),
           },
         },
       },
@@ -89,14 +100,13 @@ export class AuthService {
       },
     });
 
-    //send mail verification code
-    await this.mailService.sendVerificationEmail(
+    this.dispatchVerificationEmail(
       newUser.email,
       newUser.fullName,
       verificationToken,
     );
 
-    return newUser;
+    return { ...newUser, verificationEmailStatus: 'PENDING' };
   }
 
   async login(loginDto: LoginDto) {
@@ -127,9 +137,10 @@ export class AuthService {
     }
 
     if (!user.emailVerifiedAt) {
-      throw new ForbiddenException(
-        'Vui lòng xác minh email trước khi đăng nhập',
-      );
+      throw new ForbiddenException({
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Vui lòng xác minh email trước khi đăng nhập',
+      });
     }
 
     if (!user.isActive) {
@@ -235,9 +246,64 @@ export class AuthService {
     };
   }
 
-  async sendVerificationCode(verificationCodeDto: any) {
-    // Implement your send verification code logic here
-    return { message: 'Verification code sent', verificationCodeDto };
+  async sendVerificationCode(dto: SendVerificationCodeDto) {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email: { equals: normalizedEmail, mode: 'insensitive' },
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        emailVerifiedAt: true,
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Không tìm thấy tài khoản với email này');
+    }
+    if (user.emailVerifiedAt) {
+      throw new ConflictException('Tài khoản này đã được xác minh email');
+    }
+
+    const now = new Date();
+    const recentRequestCount = await this.prisma.emailVerificationToken.count({
+      where: {
+        userId: user.id,
+        createdAt: {
+          gte: new Date(now.getTime() - VERIFICATION_EMAIL_RESEND_WINDOW_MS),
+        },
+      },
+    });
+
+    if (recentRequestCount >= MAX_VERIFICATION_EMAILS_PER_WINDOW) {
+      throw new HttpException(
+        'Bạn đã yêu cầu gửi mã quá nhiều lần. Vui lòng đợi một phút rồi thử lại.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const verificationCode = randomInt(0, 1000000).toString().padStart(6, '0');
+    const tokenHash = await hashPasswordHelper(verificationCode);
+    if (!tokenHash) {
+      throw new InternalServerErrorException('Lỗi mã hóa mã xác nhận.');
+    }
+
+    await this.prisma.emailVerificationToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        expiresAt: new Date(now.getTime() + VERIFICATION_CODE_TTL_MS),
+      },
+    });
+
+    this.dispatchVerificationEmail(user.email, user.fullName, verificationCode);
+
+    return {
+      message: 'Yêu cầu gửi mã xác minh đã được tiếp nhận',
+      deliveryStatus: 'PENDING',
+    };
   }
 
   async verifyEmail(verifyEmailDto: VerifyEmailDto) {
@@ -336,6 +402,27 @@ export class AuthService {
       },
     });
     return refreshToken;
+  }
+
+  private dispatchVerificationEmail(
+    email: string,
+    name: string,
+    verificationCode: string,
+  ): void {
+    const reportFailure = (error: unknown) => {
+      this.logger.error(
+        'Không gửi được email xác minh tài khoản',
+        error instanceof Error ? (error.stack ?? error.message) : String(error),
+      );
+    };
+
+    try {
+      void this.mailService
+        .sendVerificationEmail(email, name, verificationCode)
+        .catch(reportFailure);
+    } catch (error) {
+      reportFailure(error);
+    }
   }
 
   private generateRefreshToken(): string {

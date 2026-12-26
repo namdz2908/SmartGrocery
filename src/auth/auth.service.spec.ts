@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment -- Prisma mocks in this spec use dynamic query shapes. */
 jest.mock('@nestjs/jwt', () => ({
   JwtService: class JwtService {},
 }));
@@ -20,6 +21,8 @@ import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
   ForbiddenException,
+  HttpStatus,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
@@ -42,6 +45,8 @@ describe('AuthService', () => {
       updateMany: jest.Mock;
     };
     emailVerificationToken: {
+      count: jest.Mock;
+      create: jest.Mock;
       findFirst: jest.Mock;
       updateMany: jest.Mock;
     };
@@ -67,6 +72,8 @@ describe('AuthService', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       emailVerificationToken: {
+        count: jest.fn().mockResolvedValue(0),
+        create: jest.fn().mockResolvedValue({}),
         findFirst: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -129,6 +136,7 @@ describe('AuthService', () => {
       email: 'person@example.com',
       fullName: 'Test User',
       emailVerifiedAt: null,
+      verificationEmailStatus: 'PENDING',
     });
 
     const [createUserCall] = prisma.user.create.mock.calls;
@@ -157,6 +165,108 @@ describe('AuthService', () => {
         createUserCall[0].data.verificationTokens.create.tokenHash,
       ),
     ).resolves.toBe(true);
+  });
+
+  it('returns registration while email delivery is pending and logs failures', async () => {
+    prisma.user.create.mockResolvedValue({
+      id: 'user-id',
+      email: 'person@example.com',
+      fullName: 'Test User',
+      emailVerifiedAt: null,
+    });
+    mailService.sendVerificationEmail.mockRejectedValue(
+      new Error('SMTP authentication failed'),
+    );
+    const logError = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+
+    try {
+      await expect(
+        service.register({
+          email: 'person@example.com',
+          password: 'correct-password',
+          name: 'Test User',
+        }),
+      ).resolves.toMatchObject({
+        id: 'user-id',
+        verificationEmailStatus: 'PENDING',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(logError).toHaveBeenCalledWith(
+        'Không gửi được email xác minh tài khoản',
+        expect.stringContaining('SMTP authentication failed'),
+      );
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
+  it('does not wait for a stalled SMTP server before returning registration', async () => {
+    prisma.user.create.mockResolvedValue({
+      id: 'user-id',
+      email: 'person@example.com',
+      fullName: 'Test User',
+      emailVerifiedAt: null,
+    });
+    mailService.sendVerificationEmail.mockImplementation(
+      () => new Promise(() => {}),
+    );
+
+    await expect(
+      service.register({
+        email: 'person@example.com',
+        password: 'correct-password',
+        name: 'Test User',
+      }),
+    ).resolves.toMatchObject({ verificationEmailStatus: 'PENDING' });
+  });
+
+  it('resends a hashed verification code to an unverified account', async () => {
+    prisma.user.findFirst.mockResolvedValue({
+      id: 'user-id',
+      email: 'person@example.com',
+      fullName: 'Test User',
+      emailVerifiedAt: null,
+    });
+
+    await expect(
+      service.sendVerificationCode({ email: ' Person@Example.com ' }),
+    ).resolves.toEqual({
+      message: 'Yêu cầu gửi mã xác minh đã được tiếp nhận',
+      deliveryStatus: 'PENDING',
+    });
+
+    expect(prisma.emailVerificationToken.count).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-id',
+        createdAt: { gte: expect.any(Date) },
+      },
+    });
+    const [email, name, verificationCode] =
+      mailService.sendVerificationEmail.mock.calls[0];
+    const [createCall] = prisma.emailVerificationToken.create.mock.calls;
+    expect([email, name]).toEqual(['person@example.com', 'Test User']);
+    expect(verificationCode).toMatch(/^\d{6}$/);
+    await expect(
+      comparePasswordHelper(verificationCode, createCall[0].data.tokenHash),
+    ).resolves.toBe(true);
+  });
+
+  it('rate limits repeated verification email requests', async () => {
+    prisma.user.findFirst.mockResolvedValue({
+      id: 'user-id',
+      email: 'person@example.com',
+      fullName: 'Test User',
+      emailVerifiedAt: null,
+    });
+    prisma.emailVerificationToken.count.mockResolvedValue(2);
+
+    await expect(
+      service.sendVerificationCode({ email: 'person@example.com' }),
+    ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+    expect(prisma.emailVerificationToken.create).not.toHaveBeenCalled();
+    expect(mailService.sendVerificationEmail).not.toHaveBeenCalled();
   });
 
   it('authenticates a verified active user and returns a signed access token', async () => {
@@ -247,7 +357,11 @@ describe('AuthService', () => {
         email: 'person@example.com',
         password: 'correct-password',
       }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toMatchObject({
+      response: {
+        code: 'EMAIL_NOT_VERIFIED',
+      },
+    });
     expect(jwtService.signAsync).not.toHaveBeenCalled();
   });
 
