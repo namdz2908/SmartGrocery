@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Req,
@@ -53,6 +55,22 @@ export class GroupsController {
     @Body() groupMemberDto: GroupMemberDto,
   ) {
     return this.groupsService.removeMember(request.user.id, groupMemberDto);
+  }
+
+  @Delete('leave/:groupId')
+  leaveGroup(
+    @Req() request: AuthenticatedRequest,
+    @Param('groupId', ParseUUIDPipe) groupId: string,
+  ) {
+    return this.groupsService.leaveGroup(request.user.id, groupId);
+  }
+
+  @Delete(':groupId')
+  deleteGroup(
+    @Req() request: AuthenticatedRequest,
+    @Param('groupId', ParseUUIDPipe) groupId: string,
+  ) {
+    return this.groupsService.deleteGroup(request.user.id, groupId);
   }
 
   @Get()

@@ -2,41 +2,105 @@ jest.mock('../database/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
-import { ConflictException, ForbiddenException } from '@nestjs/common';
-import { GroupMemberRole } from '../../generated/prisma/enums';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  GroupMemberRole,
+  NotificationStatus,
+} from '../../generated/prisma/enums';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../database/prisma.service';
+import {
+  NotificationsService,
+  type SendUserNotificationInput,
+} from '../notifications/notifications.service';
 import { GroupsService } from './groups.service';
+
+type MockOperation = jest.Mock<Promise<unknown>, unknown[]>;
+
+type TransactionMock = {
+  groupMember: Record<
+    | 'create'
+    | 'delete'
+    | 'findFirst'
+    | 'findMany'
+    | 'findUnique'
+    | 'update'
+    | 'updateMany',
+    MockOperation
+  >;
+  familyGroup: Record<'create' | 'delete' | 'findUnique', MockOperation>;
+  user: { findMany: MockOperation };
+};
+
+type PrismaMock = {
+  groupMember: { findFirst: MockOperation; findMany: MockOperation };
+  $transaction: jest.Mock<
+    Promise<unknown>,
+    [
+      callback: (transaction: TransactionMock) => Promise<unknown>,
+      options?: unknown,
+    ]
+  >;
+};
 
 describe('GroupsService', () => {
   let service: GroupsService;
-  let prisma: Record<string, any>;
-  let transaction: Record<string, any>;
+  let prisma: PrismaMock;
+  let transaction: TransactionMock;
+  let notifications: {
+    sendToUser: jest.Mock<
+      Promise<{ status: NotificationStatus }>,
+      [input: SendUserNotificationInput]
+    >;
+  };
 
   beforeEach(async () => {
     transaction = {
       groupMember: {
-        create: jest.fn(),
-        delete: jest.fn(),
-        findFirst: jest.fn(),
-        findMany: jest.fn(),
-        findUnique: jest.fn(),
-        update: jest.fn(),
-        updateMany: jest.fn(),
+        create: jest.fn<Promise<unknown>, unknown[]>(),
+        delete: jest.fn<Promise<unknown>, unknown[]>(),
+        findFirst: jest.fn<Promise<unknown>, unknown[]>(),
+        findMany: jest.fn<Promise<unknown>, unknown[]>(),
+        findUnique: jest.fn<Promise<unknown>, unknown[]>(),
+        update: jest.fn<Promise<unknown>, unknown[]>(),
+        updateMany: jest.fn<Promise<unknown>, unknown[]>(),
       },
-      familyGroup: { create: jest.fn() },
-      user: { findMany: jest.fn() },
+      familyGroup: {
+        create: jest.fn<Promise<unknown>, unknown[]>(),
+        delete: jest.fn<Promise<unknown>, unknown[]>(),
+        findUnique: jest.fn<Promise<unknown>, unknown[]>(),
+      },
+      user: { findMany: jest.fn<Promise<unknown>, unknown[]>() },
+    };
+    notifications = {
+      sendToUser: jest
+        .fn<
+          Promise<{ status: NotificationStatus }>,
+          [input: SendUserNotificationInput]
+        >()
+        .mockResolvedValue({ status: NotificationStatus.SENT }),
     };
     prisma = {
       groupMember: {
-        findFirst: jest.fn(),
-        findMany: jest.fn(),
+        findFirst: jest.fn<Promise<unknown>, unknown[]>(),
+        findMany: jest.fn<Promise<unknown>, unknown[]>(),
       },
-      $transaction: jest.fn((callback) => callback(transaction)),
+      $transaction: jest.fn(
+        (callback: (transaction: TransactionMock) => Promise<unknown>) =>
+          callback(transaction),
+      ),
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [GroupsService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        GroupsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: NotificationsService, useValue: notifications },
+      ],
     }).compile();
 
     service = module.get<GroupsService>(GroupsService);
@@ -53,17 +117,33 @@ describe('GroupsService', () => {
     expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: 'Serializable',
     });
-    expect(transaction.familyGroup.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          name: 'Nhà mình',
-          createdByUserId: 'leader-id',
-          members: {
-            create: { userId: 'leader-id', role: GroupMemberRole.LEADER },
+    expect(transaction.familyGroup.create).toHaveBeenCalledWith({
+      data: {
+        name: 'Nhà mình',
+        createdByUserId: 'leader-id',
+        members: {
+          create: { userId: 'leader-id', role: GroupMemberRole.LEADER },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        createdAt: true,
+        members: {
+          select: {
+            role: true,
+            user: {
+              select: {
+                id: true,
+                username: true,
+                fullName: true,
+                avatarStoragePath: true,
+              },
+            },
           },
-        }),
-      }),
-    );
+        },
+      },
+    });
   });
 
   it('allows a creator to belong to and create multiple groups', async () => {
@@ -80,16 +160,22 @@ describe('GroupsService', () => {
     expect(transaction.familyGroup.create).toHaveBeenCalled();
   });
 
-  it('requires a leader role before group management', async () => {
-    transaction.groupMember.findMany.mockResolvedValue([
-      {
-        groupId: 'group-id',
-        role: GroupMemberRole.MEMBER,
-      },
-    ]);
+  it('requires membership before adding users', async () => {
+    transaction.groupMember.findMany.mockResolvedValue([]);
 
     await expect(
       service.addMember('member-id', { username: 'new-person' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(transaction.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it('does not let a member remove another member', async () => {
+    transaction.groupMember.findMany.mockResolvedValue([
+      { groupId: 'group-id', role: GroupMemberRole.MEMBER },
+    ]);
+
+    await expect(
+      service.removeMember('member-id', { username: 'another-member' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(transaction.user.findMany).not.toHaveBeenCalled();
   });
@@ -101,7 +187,7 @@ describe('GroupsService', () => {
         role: GroupMemberRole.LEADER,
       },
     ]);
-    transaction.groupMember.findFirst.mockResolvedValue(null);
+    transaction.groupMember.findUnique.mockResolvedValue(null);
     transaction.user.findMany.mockResolvedValue([
       { id: 'member-id', isActive: true },
     ]);
@@ -142,6 +228,100 @@ describe('GroupsService', () => {
       service.addMember('leader-id', { username: 'member' }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(transaction.groupMember.create).not.toHaveBeenCalled();
+  });
+
+  it('allows a regular member to add another active user', async () => {
+    transaction.groupMember.findMany.mockResolvedValue([
+      { groupId: 'group-id', role: GroupMemberRole.MEMBER },
+    ]);
+    transaction.user.findMany.mockResolvedValue([
+      { id: 'new-member-id', isActive: true },
+    ]);
+    transaction.groupMember.findUnique.mockResolvedValue(null);
+    transaction.groupMember.create.mockResolvedValue({
+      groupId: 'group-id',
+      userId: 'new-member-id',
+      role: GroupMemberRole.MEMBER,
+    });
+
+    await expect(
+      service.addMember('member-id', {
+        username: 'new-member',
+        groupId: 'group-id',
+      }),
+    ).resolves.toMatchObject({ userId: 'new-member-id' });
+  });
+
+  it('lets a member leave their group', async () => {
+    transaction.groupMember.findMany.mockResolvedValue([
+      { groupId: 'group-id', role: GroupMemberRole.MEMBER },
+    ]);
+
+    await expect(service.leaveGroup('member-id', 'group-id')).resolves.toEqual({
+      message: 'Bạn đã rời nhóm thành công',
+    });
+    expect(transaction.groupMember.delete).toHaveBeenCalledWith({
+      where: {
+        groupId_userId: { groupId: 'group-id', userId: 'member-id' },
+      },
+    });
+  });
+
+  it('does not let a leader leave instead of deleting the group', async () => {
+    transaction.groupMember.findMany.mockResolvedValue([
+      { groupId: 'group-id', role: GroupMemberRole.LEADER },
+    ]);
+
+    await expect(
+      service.leaveGroup('leader-id', 'group-id'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(transaction.groupMember.delete).not.toHaveBeenCalled();
+  });
+
+  it('lets only the leader delete a group and notifies its members', async () => {
+    transaction.groupMember.findMany.mockResolvedValue([
+      { groupId: 'group-id', role: GroupMemberRole.LEADER },
+    ]);
+    transaction.familyGroup.findUnique.mockResolvedValue({
+      id: 'group-id',
+      name: 'Nhà mình',
+      members: [{ userId: 'member-id' }],
+    });
+
+    await expect(service.deleteGroup('leader-id', 'group-id')).resolves.toEqual(
+      {
+        message: 'Xóa nhóm thành công',
+        notifiedMemberCount: 1,
+        notificationFailureCount: 0,
+      },
+    );
+
+    expect(transaction.familyGroup.delete).toHaveBeenCalledWith({
+      where: { id: 'group-id' },
+    });
+    expect(notifications.sendToUser).toHaveBeenCalledWith({
+      userId: 'member-id',
+      notificationType: 'GROUP_DELETED',
+      title: 'Nhóm đã bị xóa',
+      body: 'Trưởng nhóm đã xóa nhóm "Nhà mình". Bạn không còn quyền truy cập dữ liệu của nhóm.',
+      data: {
+        type: 'GROUP_DELETED',
+        groupId: 'group-id',
+        groupName: 'Nhà mình',
+      },
+    });
+  });
+
+  it('rejects group deletion by a member', async () => {
+    transaction.groupMember.findMany.mockResolvedValue([
+      { groupId: 'group-id', role: GroupMemberRole.MEMBER },
+    ]);
+
+    await expect(
+      service.deleteGroup('member-id', 'group-id'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(transaction.familyGroup.delete).not.toHaveBeenCalled();
+    expect(notifications.sendToUser).not.toHaveBeenCalled();
   });
 
   it('removes a member only from the leader’s own group', async () => {

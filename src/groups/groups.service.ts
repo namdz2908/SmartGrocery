@@ -3,11 +3,19 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { GroupMemberRole } from '../../generated/prisma/enums';
+import {
+  GroupMemberRole,
+  NotificationStatus,
+} from '../../generated/prisma/enums';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import {
+  NOTIFICATION_TYPES,
+  NotificationsService,
+} from '../notifications/notifications.service';
 import { CreateGroupDto } from './dto/create-group.dto';
 import {
   GroupMemberDto,
@@ -21,9 +29,19 @@ const memberUserSelect = {
   avatarStoragePath: true,
 };
 
+type SelectedGroupMembership = {
+  groupId: string;
+  role: GroupMemberRole;
+};
+
 @Injectable()
 export class GroupsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(GroupsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async createGroup(userId: string, createGroupDto: CreateGroupDto) {
     const name = createGroupDto.name.trim();
@@ -57,7 +75,7 @@ export class GroupsService {
 
   async addMember(userId: string, groupMemberDto: GroupMemberDto) {
     return this.runSerializable(async (transaction) => {
-      const leader = await this.requireLeader(
+      const membership = await this.requireMembership(
         transaction,
         userId,
         groupMemberDto.groupId,
@@ -73,7 +91,7 @@ export class GroupsService {
 
       const existingMembership = await transaction.groupMember.findUnique({
         where: {
-          groupId_userId: { groupId: leader.groupId, userId: target.id },
+          groupId_userId: { groupId: membership.groupId, userId: target.id },
         },
         select: { groupId: true },
       });
@@ -84,7 +102,7 @@ export class GroupsService {
 
       return transaction.groupMember.create({
         data: {
-          groupId: leader.groupId,
+          groupId: membership.groupId,
           userId: target.id,
           role: GroupMemberRole.MEMBER,
         },
@@ -96,6 +114,101 @@ export class GroupsService {
         },
       });
     });
+  }
+
+  async leaveGroup(userId: string, groupId: string) {
+    return this.runSerializable(async (transaction) => {
+      const membership = await this.requireMembership(
+        transaction,
+        userId,
+        groupId,
+      );
+
+      if (membership.role === GroupMemberRole.LEADER) {
+        throw new ForbiddenException(
+          'Trưởng nhóm không thể rời nhóm; hãy xóa nhóm hoặc chuyển quyền trước',
+        );
+      }
+
+      await transaction.groupMember.delete({
+        where: {
+          groupId_userId: { groupId: membership.groupId, userId },
+        },
+      });
+
+      return { message: 'Bạn đã rời nhóm thành công' };
+    });
+  }
+
+  async deleteGroup(userId: string, groupId: string) {
+    const deletedGroup = await this.runSerializable(async (transaction) => {
+      const leader = await this.requireLeader(transaction, userId, groupId);
+      const group = await transaction.familyGroup.findUnique({
+        where: { id: leader.groupId },
+        select: {
+          id: true,
+          name: true,
+          members: {
+            where: { role: GroupMemberRole.MEMBER },
+            select: { userId: true },
+          },
+        },
+      });
+
+      if (!group) {
+        throw new NotFoundException('Không tìm thấy nhóm');
+      }
+
+      await transaction.familyGroup.delete({
+        where: { id: leader.groupId },
+      });
+
+      return group;
+    });
+
+    const results = await Promise.allSettled(
+      deletedGroup.members.map((member) =>
+        this.notifications.sendToUser({
+          userId: member.userId,
+          notificationType: NOTIFICATION_TYPES.GROUP_DELETED,
+          title: 'Nhóm đã bị xóa',
+          body: `Trưởng nhóm đã xóa nhóm "${deletedGroup.name}". Bạn không còn quyền truy cập dữ liệu của nhóm.`,
+          data: {
+            type: NOTIFICATION_TYPES.GROUP_DELETED,
+            groupId: deletedGroup.id,
+            groupName: deletedGroup.name,
+          },
+        }),
+      ),
+    );
+
+    let notifiedMemberCount = 0;
+    let notificationFailureCount = 0;
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        notificationFailureCount += 1;
+        const reason: unknown = result.reason;
+        this.logger.error(
+          `Không gửi được thông báo xóa nhóm tới user ${deletedGroup.members[index].userId}`,
+          reason instanceof Error
+            ? (reason.stack ?? reason.message)
+            : String(reason),
+        );
+      } else if (result.value.status === NotificationStatus.SENT) {
+        notifiedMemberCount += 1;
+      } else {
+        notificationFailureCount += 1;
+        this.logger.warn(
+          `Thông báo xóa nhóm chưa gửi được tới user ${deletedGroup.members[index].userId}`,
+        );
+      }
+    });
+
+    return {
+      message: 'Xóa nhóm thành công',
+      notifiedMemberCount,
+      notificationFailureCount,
+    };
   }
 
   async removeMember(userId: string, groupMemberDto: GroupMemberDto) {
@@ -178,7 +291,7 @@ export class GroupsService {
     if (memberships.length === 0) {
       throw new NotFoundException('Bạn chưa thuộc về nhóm nào');
     }
-    let membership;
+    let membership: (typeof memberships)[number] | undefined;
     if (groupId) {
       membership = memberships.find((item) => item.groupId === groupId);
       if (!membership)
@@ -271,7 +384,7 @@ export class GroupsService {
     });
   }
 
-  private async requireLeader(
+  private async requireMembership(
     transaction: Prisma.TransactionClient,
     userId: string,
     selectedGroupId?: string,
@@ -284,7 +397,7 @@ export class GroupsService {
     if (memberships.length === 0) {
       throw new NotFoundException('Bạn chưa thuộc về nhóm nào');
     }
-    let membership;
+    let membership: SelectedGroupMembership | undefined;
     if (selectedGroupId) {
       membership = memberships.find((item) => item.groupId === selectedGroupId);
       if (!membership)
@@ -296,10 +409,22 @@ export class GroupsService {
         'Tài khoản thuộc nhiều nhóm; vui lòng cung cấp groupId',
       );
     }
+    return membership;
+  }
+
+  private async requireLeader(
+    transaction: Prisma.TransactionClient,
+    userId: string,
+    selectedGroupId?: string,
+  ) {
+    const membership = await this.requireMembership(
+      transaction,
+      userId,
+      selectedGroupId,
+    );
     if (membership.role !== GroupMemberRole.LEADER) {
       throw new ForbiddenException('Bạn không phải trưởng nhóm');
     }
-
     return membership;
   }
 
