@@ -14,6 +14,8 @@ Với Gmail, dùng `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=465`, `MAIL_USER` và 
 
 Sau khi cấu hình: `npm run db:generate`, `npm run build`, `npm run start:dev`. Chỉ chạy migration/seed khi đã xác nhận database development; đọc lưu ý về seed trong tài liệu bàn giao trước khi chạy với dữ liệu có sẵn. Kiểm thử CRUD/Storage thật vẫn đang chờ nghiệm thu.
 
+Để thêm dữ liệu minh họa cho bộ lọc ăn kiêng/dị ứng, xác nhận `DATABASE_URL` trỏ tới database demo/development rồi chạy `npm run db:seed:meal-demo`. Seed riêng này có thể chạy lặp lại; nó tạo hoặc tái sử dụng danh mục, đơn vị, tags, allergens và thực phẩm, rồi upsert công thức chung có tiền tố `DEMO -`. Công thức sẽ hiển thị trong mọi nhóm. Seed không thay đổi tài khoản, nhóm hoặc tồn kho.
+
 Swagger: `/it4788/docs`. Kiểm thử: `npm run test:catalog`, `npm run test:catalog:http`; sau build chạy thêm `npm run test:catalog:openapi`. Các test này không cần database thật; HTTP test dùng Prisma mock. Thao tác ảnh với dịch vụ thật cần cấu hình Supabase Storage riêng.
 
 Postman: import [docs/catalog.postman_collection.json](docs/catalog.postman_collection.json), điền biến `token`, `groupId`, các ID liên quan.

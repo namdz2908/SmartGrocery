@@ -10,6 +10,7 @@
     "db:generate": "prisma generate --config prisma7.config.ts",
     "db:migrate": "prisma migrate deploy --config prisma7.config.ts",
     "db:seed": "prisma db seed --config prisma7.config.ts",
+    "db:seed:meal-demo": "ts-node prisma/seed-meal-demo.ts",
     "test:catalog": "jest --config ./test/jest-catalog-unit.json --runInBand",
     "test:catalog:http": "jest --config ./test/jest-catalog.json --runInBand",
     "test:catalog:openapi": "node test/catalog.openapi.cjs",

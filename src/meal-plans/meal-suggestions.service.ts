@@ -10,6 +10,33 @@ interface Stock {
   expiringSoon: Decimal;
 }
 
+interface CodedOption {
+  code: string;
+  displayName: string;
+}
+
+function normalizeCode(code: string): string {
+  return code.trim().toLowerCase();
+}
+
+function uniqueOptionsByCode<T extends CodedOption>(options: T[]): T[] {
+  const unique = new Map<string, T>();
+  for (const option of options) {
+    const key = normalizeCode(option.code);
+    const current = unique.get(key);
+    if (
+      !current ||
+      (current.code !== current.code.toUpperCase() &&
+        option.code === option.code.toUpperCase())
+    ) {
+      unique.set(key, option);
+    }
+  }
+  return [...unique.values()].sort((a, b) =>
+    a.displayName.localeCompare(b.displayName),
+  );
+}
+
 @Injectable()
 export class MealSuggestionsService {
   constructor(
@@ -18,17 +45,19 @@ export class MealSuggestionsService {
   ) {}
 
   async dietaryTags() {
-    return this.prisma.dietaryTag.findMany({
+    const options = await this.prisma.dietaryTag.findMany({
       orderBy: { displayName: 'asc' },
       select: { id: true, code: true, displayName: true },
     });
+    return uniqueOptionsByCode(options);
   }
 
   async allergens() {
-    return this.prisma.allergen.findMany({
+    const options = await this.prisma.allergen.findMany({
       orderBy: { displayName: 'asc' },
       select: { id: true, code: true, displayName: true },
     });
+    return uniqueOptionsByCode(options);
   }
 
   async preview(context: RequestContext, dto: MealSuggestionDto) {
@@ -68,6 +97,29 @@ export class MealSuggestionsService {
     }
     dietaryTagIds ??= [];
     allergenIds ??= [];
+
+    const [selectedTags, selectedAllergens] = await Promise.all([
+      dietaryTagIds.length > 0
+        ? this.prisma.dietaryTag.findMany({
+            where: { id: { in: dietaryTagIds } },
+            select: { id: true, code: true },
+          })
+        : [],
+      allergenIds.length > 0
+        ? this.prisma.allergen.findMany({
+            where: { id: { in: allergenIds } },
+            select: { id: true, code: true },
+          })
+        : [],
+    ]);
+    const selectedTagCodes = new Set(
+      selectedTags.map((tag) => normalizeCode(tag.code)),
+    );
+    const selectedAllergenCodes = new Set(
+      selectedAllergens.map((allergen) => normalizeCode(allergen.code)),
+    );
+    const hasUnknownTagIds =
+      selectedTags.length !== new Set(dietaryTagIds).size;
 
     const today = this.startOfUtcDay(new Date());
     const soon = new Date(today);
@@ -127,19 +179,21 @@ export class MealSuggestionsService {
 
     const eligibleRecipes = recipes.filter((recipe) => {
       const recipeTags = new Set(
-        (recipe.dietaryTags ?? []).map((item) => item.dietaryTagId),
+        (recipe.dietaryTags ?? []).map((item) =>
+          normalizeCode(item.dietaryTag.code),
+        ),
       );
       if (
         dietaryTagIds.length > 0 &&
-        !dietaryTagIds.every((tagId) => recipeTags.has(tagId))
+        (hasUnknownTagIds ||
+          ![...selectedTagCodes].every((tagCode) => recipeTags.has(tagCode)))
       ) {
         return false;
       }
-      const avoid = new Set(allergenIds);
-      if (avoid.size === 0) return true;
+      if (selectedAllergenCodes.size === 0) return true;
       return !recipe.ingredients.some((ingredient) =>
         (ingredient.food?.allergens ?? []).some((item) =>
-          avoid.has(item.allergenId),
+          selectedAllergenCodes.has(normalizeCode(item.allergen.code)),
         ),
       );
     });

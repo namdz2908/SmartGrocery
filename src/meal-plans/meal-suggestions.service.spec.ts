@@ -78,7 +78,9 @@ describe('MealSuggestionsService', () => {
             name: 'Safe soup',
             groupId: null,
             servings: new Decimal(2),
-            dietaryTags: [{ dietaryTagId: 'vegan' }],
+            dietaryTags: [
+              { dietaryTagId: 'tag-upper', dietaryTag: { code: 'VEGAN' } },
+            ],
             ingredients: [
               {
                 foodId: 'carrot',
@@ -97,7 +99,9 @@ describe('MealSuggestionsService', () => {
             name: 'Peanut soup',
             groupId: null,
             servings: new Decimal(2),
-            dietaryTags: [{ dietaryTagId: 'vegan' }],
+            dietaryTags: [
+              { dietaryTagId: 'tag-upper', dietaryTag: { code: 'VEGAN' } },
+            ],
             ingredients: [
               {
                 foodId: 'peanut',
@@ -105,7 +109,12 @@ describe('MealSuggestionsService', () => {
                 quantity: new Decimal(100),
                 food: {
                   name: 'Peanut',
-                  allergens: [{ allergenId: 'peanut' }],
+                  allergens: [
+                    {
+                      allergenId: 'allergen-upper',
+                      allergen: { code: 'PEANUT' },
+                    },
+                  ],
                 },
                 unit: { abbreviation: 'g' },
               },
@@ -115,6 +124,16 @@ describe('MealSuggestionsService', () => {
       },
       fridgeItem: {
         findMany: jest.fn().mockResolvedValue([]),
+      },
+      dietaryTag: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'tag-lower', code: 'vegan' }]),
+      },
+      allergen: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'allergen-lower', code: 'peanut' }]),
       },
     };
     const service = new MealSuggestionsService(
@@ -126,8 +145,8 @@ describe('MealSuggestionsService', () => {
       { userId: 'user-a', groupId: 'group-a' },
       {
         maxResults: 10,
-        dietaryTagIds: ['vegan'],
-        allergenIds: ['peanut'],
+        dietaryTagIds: ['tag-lower'],
+        allergenIds: ['allergen-lower'],
       },
     );
 
@@ -136,10 +155,49 @@ describe('MealSuggestionsService', () => {
     ]);
     expect(result.dietary).toEqual(
       expect.objectContaining({
-        appliedTagIds: ['vegan'],
-        excludedAllergenIds: ['peanut'],
+        appliedTagIds: ['tag-lower'],
+        excludedAllergenIds: ['allergen-lower'],
         matchedRecipeCount: 1,
       }),
     );
+  });
+
+  it('returns one option per case-insensitive code and prefers the uppercase record', async () => {
+    const prisma = {
+      dietaryTag: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'tag-lower', code: 'vegan', displayName: 'Thuần chay' },
+          { id: 'tag-upper', code: 'VEGAN', displayName: 'Thu?n chay' },
+          { id: 'balanced', code: 'BALANCED', displayName: 'C?n b?ng' },
+        ]),
+      },
+      allergen: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'allergen-lower', code: 'peanut', displayName: 'Đậu phộng' },
+          { id: 'allergen-upper', code: 'PEANUT', displayName: '??u ph?ng' },
+        ]),
+      },
+    };
+    const service = new MealSuggestionsService(
+      prisma as never,
+      { assertMember: jest.fn() } as never,
+    );
+
+    const [tags, allergens] = await Promise.all([
+      service.dietaryTags(),
+      service.allergens(),
+    ]);
+
+    expect(tags).toEqual([
+      { id: 'balanced', code: 'BALANCED', displayName: 'C?n b?ng' },
+      { id: 'tag-upper', code: 'VEGAN', displayName: 'Thu?n chay' },
+    ]);
+    expect(allergens).toEqual([
+      {
+        id: 'allergen-upper',
+        code: 'PEANUT',
+        displayName: '??u ph?ng',
+      },
+    ]);
   });
 });
