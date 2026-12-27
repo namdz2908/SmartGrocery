@@ -35,8 +35,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       },
     });
 
-    if (!user || !user.emailVerifiedAt || !user.isActive) {
-      throw new UnauthorizedException('Tài khoản không hợp lệ hoặc đã bị vô hiệu hóa');
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException(
+        'Tài khoản không hợp lệ hoặc đã bị vô hiệu hóa',
+      );
     }
 
     return {

@@ -341,7 +341,7 @@ describe('AuthService', () => {
     expect(jwtService.signAsync).not.toHaveBeenCalled();
   });
 
-  it('rejects an unverified account', async () => {
+  it('allows an active account even when email verification is pending', async () => {
     const passwordHash = await hashPasswordHelper('correct-password');
     prisma.user.findFirst.mockResolvedValue({
       id: 'user-id',
@@ -349,7 +349,8 @@ describe('AuthService', () => {
       fullName: 'Test User',
       passwordHash,
       emailVerifiedAt: null,
-      isActive: false,
+      isActive: true,
+      isSystemAdmin: false,
     });
 
     await expect(
@@ -357,12 +358,16 @@ describe('AuthService', () => {
         email: 'person@example.com',
         password: 'correct-password',
       }),
-    ).rejects.toMatchObject({
-      response: {
-        code: 'EMAIL_NOT_VERIFIED',
+    ).resolves.toMatchObject({
+      tokenType: 'Bearer',
+      user: {
+        id: 'user-id',
+        email: 'person@example.com',
+        fullName: 'Test User',
+        isSystemAdmin: false,
       },
     });
-    expect(jwtService.signAsync).not.toHaveBeenCalled();
+    expect(jwtService.signAsync).toHaveBeenCalled();
   });
 
   it('rejects an inactive account', async () => {

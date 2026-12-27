@@ -136,13 +136,6 @@ export class AuthService {
       throw new UnauthorizedException('Email hoặc mật khẩu không chính xác');
     }
 
-    if (!user.emailVerifiedAt) {
-      throw new ForbiddenException({
-        code: 'EMAIL_NOT_VERIFIED',
-        message: 'Vui lòng xác minh email trước khi đăng nhập',
-      });
-    }
-
     if (!user.isActive) {
       throw new ForbiddenException('Tài khoản hiện không hoạt động');
     }
@@ -198,7 +191,6 @@ export class AuthService {
       !storedToken ||
       storedToken.revokedAt ||
       storedToken.expiresAt <= now ||
-      !storedToken.user.emailVerifiedAt ||
       !storedToken.user.isActive
     ) {
       throw new UnauthorizedException(
