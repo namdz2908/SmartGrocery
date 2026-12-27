@@ -18,7 +18,22 @@ const adminUserSelect = {
   isActive: true,
   createdAt: true,
   updatedAt: true,
+  groupMemberships: {
+    select: {
+      role: true,
+    },
+  },
 } satisfies Prisma.UserSelect;
+
+function withGroupRoles<
+  T extends { groupMemberships?: Array<{ role: unknown }> },
+>(user: T) {
+  const { groupMemberships = [], ...data } = user;
+  return {
+    ...data,
+    groupRoles: [...new Set(groupMemberships.map((membership) => membership.role))],
+  };
+}
 
 @Injectable()
 export class AdminUsersService {
@@ -68,7 +83,7 @@ export class AdminUsersService {
     ]);
 
     return {
-      data,
+      data: data.map(withGroupRoles),
       meta: {
         page: query.page,
         limit: query.limit,
@@ -84,7 +99,7 @@ export class AdminUsersService {
       select: adminUserSelect,
     });
     if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
-    return user;
+    return withGroupRoles(user);
   }
 
   async updateStatus(userId: string, isActive: boolean) {
