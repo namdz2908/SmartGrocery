@@ -40,10 +40,7 @@ export class MealPlansController {
     @Req() request: AuthenticatedRequest,
     @Body() dto: CreateMealPlanDto,
   ) {
-    return this.plans.create(
-      await this.domain.contextForRequest(request),
-      dto,
-    );
+    return this.plans.create(await this.domain.contextForRequest(request), dto);
   }
 
   @Get('meal-plans')
@@ -62,10 +59,7 @@ export class MealPlansController {
     @Req() request: AuthenticatedRequest,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.plans.findOne(
-      await this.domain.contextForRequest(request),
-      id,
-    );
+    return this.plans.findOne(await this.domain.contextForRequest(request), id);
   }
 
   @Patch('meal-plans/:id')
@@ -103,6 +97,16 @@ export class MealPlansController {
       await this.domain.contextForRequest(request),
       dto,
     );
+  }
+
+  @Get('dietary-tags')
+  dietaryTags() {
+    return this.mealSuggestions.dietaryTags();
+  }
+
+  @Get('allergens')
+  allergens() {
+    return this.mealSuggestions.allergens();
   }
 
   @Post('meal-suggestions/preview')

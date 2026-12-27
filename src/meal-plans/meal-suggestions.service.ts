@@ -17,6 +17,20 @@ export class MealSuggestionsService {
     private readonly domain: GroupDomainService,
   ) {}
 
+  async dietaryTags() {
+    return this.prisma.dietaryTag.findMany({
+      orderBy: { displayName: 'asc' },
+      select: { id: true, code: true, displayName: true },
+    });
+  }
+
+  async allergens() {
+    return this.prisma.allergen.findMany({
+      orderBy: { displayName: 'asc' },
+      select: { id: true, code: true, displayName: true },
+    });
+  }
+
   async preview(context: RequestContext, dto: MealSuggestionDto) {
     await this.domain.assertMember(context);
     const requestedServings = dto.servings
@@ -29,16 +43,14 @@ export class MealSuggestionsService {
     let dietaryTagIds = dto.dietaryTagIds;
     let allergenIds = dto.allergenIds;
     if (!dietaryTagIds || !allergenIds) {
-      const preferenceClient = (
-        this.prisma as typeof this.prisma & {
-          userDietaryPreference?: {
-            findMany: (args: unknown) => Promise<Array<{ dietaryTagId: string }>>;
-          };
-          userAllergenAvoidance?: {
-            findMany: (args: unknown) => Promise<Array<{ allergenId: string }>>;
-          };
-        }
-      );
+      const preferenceClient = this.prisma as typeof this.prisma & {
+        userDietaryPreference?: {
+          findMany: (args: unknown) => Promise<Array<{ dietaryTagId: string }>>;
+        };
+        userAllergenAvoidance?: {
+          findMany: (args: unknown) => Promise<Array<{ allergenId: string }>>;
+        };
+      };
       const preferences = preferenceClient.userDietaryPreference
         ? await preferenceClient.userDietaryPreference.findMany({
             where: { userId: context.userId },
@@ -148,11 +160,7 @@ export class MealSuggestionsService {
       const ingredients = recipe.ingredients.map((ingredient) => {
         const required = ingredient.quantity.mul(factor);
         const available = stock.get(
-          this.key(
-            ingredient.foodId,
-            ingredient.unitId,
-            ingredient.customUnit,
-          ),
+          this.key(ingredient.foodId, ingredient.unitId, ingredient.customUnit),
         ) ?? { total: new Decimal(0), expiringSoon: new Decimal(0) };
         const usable = Decimal.min(available.total, required);
         const missing = required.sub(usable);
@@ -200,9 +208,8 @@ export class MealSuggestionsService {
       dietary: {
         appliedTagIds: dietaryTagIds,
         excludedAllergenIds: allergenIds,
-        source: dto.dietaryTagIds || dto.allergenIds
-          ? 'REQUEST'
-          : 'USER_PREFERENCES',
+        source:
+          dto.dietaryTagIds || dto.allergenIds ? 'REQUEST' : 'USER_PREFERENCES',
         matchedRecipeCount: eligibleRecipes.length,
       },
       policy: {
