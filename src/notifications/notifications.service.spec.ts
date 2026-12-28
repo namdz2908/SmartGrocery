@@ -15,6 +15,7 @@ describe('NotificationsService', () => {
       groupMember: { findMany: jest.fn() },
       notificationLog: {
         findMany: jest.fn(),
+        findFirst: jest.fn(),
         create: jest.fn(),
         updateMany: jest.fn(),
         findUniqueOrThrow: jest.fn(),
@@ -31,6 +32,82 @@ describe('NotificationsService', () => {
     };
     return { prisma, devices, firebase };
   };
+
+  it('counts only this user’s sent unread notifications', async () => {
+    const { prisma, devices, firebase } = createMocks();
+    prisma.notificationLog.count.mockResolvedValue(3);
+    const service = new NotificationsService(
+      prisma as never,
+      devices as never,
+      firebase as never,
+    );
+
+    await expect(service.unreadCountForUser('user-1')).resolves.toEqual({
+      count: 3,
+    });
+    expect(prisma.notificationLog.count).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1',
+        status: NotificationStatus.SENT,
+        readAt: null,
+      },
+    });
+  });
+
+  it('marks a sent notification read only for its recipient and is idempotent', async () => {
+    const { prisma, devices, firebase } = createMocks();
+    prisma.notificationLog.updateMany.mockResolvedValue({ count: 1 });
+    prisma.notificationLog.findFirst.mockResolvedValue({
+      id: 'notice-1',
+      status: NotificationStatus.SENT,
+      readAt: new Date('2026-12-28T00:00:00.000Z'),
+    });
+    const service = new NotificationsService(
+      prisma as never,
+      devices as never,
+      firebase as never,
+    );
+
+    await expect(
+      service.markAsRead('recipient-1', 'notice-1'),
+    ).resolves.toMatchObject({
+      id: 'notice-1',
+      status: NotificationStatus.SENT,
+    });
+    expect(prisma.notificationLog.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'notice-1',
+        userId: 'recipient-1',
+        status: NotificationStatus.SENT,
+        readAt: null,
+      },
+      data: { readAt: expect.any(Date) },
+    });
+    expect(prisma.notificationLog.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'notice-1',
+          userId: 'recipient-1',
+          status: NotificationStatus.SENT,
+        },
+      }),
+    );
+  });
+
+  it('does not expose another user’s notification when marking it read', async () => {
+    const { prisma, devices, firebase } = createMocks();
+    prisma.notificationLog.updateMany.mockResolvedValue({ count: 0 });
+    prisma.notificationLog.findFirst.mockResolvedValue(null);
+    const service = new NotificationsService(
+      prisma as never,
+      devices as never,
+      firebase as never,
+    );
+
+    await expect(service.markAsRead('recipient-1', 'notice-2')).rejects.toThrow(
+      'Notification not found',
+    );
+  });
 
   it('builds a Vietnamese expiry digest message listing top items and overflow count', () => {
     const { prisma, devices, firebase } = createMocks();

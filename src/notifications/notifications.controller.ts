@@ -3,6 +3,9 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -31,6 +34,19 @@ export class NotificationsController {
     @Query() query: NotificationQueryDto,
   ) {
     return this.notifications.listForUser(request.user.id, query);
+  }
+
+  @Get('unread-count')
+  unreadCount(@Req() request: AuthenticatedRequest) {
+    return this.notifications.unreadCountForUser(request.user.id);
+  }
+
+  @Patch(':id/read')
+  markAsRead(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ) {
+    return this.notifications.markAsRead(request.user.id, id);
   }
 
   @Post('test')

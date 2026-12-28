@@ -23,7 +23,7 @@ plugin secure storage trên thiết bị.
 | Công thức | GROUP CRUD dùng chung trong gia đình; patch metadata giữ nguyên nguyên liệu; xóa nullable; COMMON chỉ Admin được sửa; đọc COMMON bằng Member; chặn khác nhóm và xóa công thức đã dùng trong kế hoạch. |
 | Kế hoạch bữa ăn | Món trực tiếp và công thức; slot trùng; lọc khoảng ngày; patch giữ items; hoàn thành có quy đổi khẩu phần và trừ tồn chính xác một lần; thiếu nguyên liệu rollback toàn bộ; hủy giữ nguyên tồn kho. |
 | Hai phần Gợi ý | Parse response thật; tính theo khẩu phần và thiếu hụt; đúng đơn vị; không tự tạo danh sách; bỏ kế hoạch đã hủy; không ghi vào 12 bảng nghiệp vụ. |
-| Thông báo | GET lịch sử theo đúng người nhận; phân trang, lọc loại/trạng thái; SENT/FAILED/PENDING; groupId/sentAt nullable; tài khoản chưa có nhóm vẫn đọc được lịch sử riêng. |
+| Thông báo | GET lịch sử theo đúng người nhận; phân trang, lọc loại/trạng thái; SENT/FAILED/PENDING; groupId/sentAt nullable; tài khoản chưa có nhóm vẫn đọc được lịch sử riêng. Read receipt mới (`readAt`, unread count, PATCH read) chưa nằm trong lần nghiệm thu API/DB này; cần áp dụng migration trước khi kiểm tra tích hợp. |
 | Phiên đăng nhập | Đăng ký → email xác minh nội bộ → verify → login thật; JWT hết hạn thật (TTL 5 giây); nhiều request đồng thời dùng chung một lần refresh, có refresh-token rotation lưu trong DB. |
 
 ## Lỗi đã sửa

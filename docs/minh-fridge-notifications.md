@@ -37,7 +37,7 @@ src/
     └── jobs/expiry-reminder.job.ts        # Cron nhắc hạn & gửi thông báo PENDING
 ```
 
-Không thay đổi `prisma/schema.prisma` hay thêm migration mới; toàn bộ nghiệp vụ dùng trực tiếp các bảng đã có (`fridge_items`, `inventory_events`, `user_devices`, `notification_logs`).
+Tính năng thông báo đã đọc dùng thêm cột nullable `notification_logs.read_at` và index `notification_logs_user_unread_idx`, được khai báo trong migration `20261228020000_notification_read_receipts`.
 
 ## 2. Xác thực và ngữ cảnh nhóm
 
@@ -81,6 +81,8 @@ Không thay đổi `prisma/schema.prisma` hay thêm migration mới; toàn bộ 
 | Method | Đường dẫn | Mô tả |
 | --- | --- | --- |
 | `GET` | `/notifications` | Lịch sử thông báo (`NotificationLog`) của người dùng hiện tại, lọc theo `status`, `notificationType` |
+| `GET` | `/notifications/unread-count` | Đếm thông báo `SENT` chưa đọc của người dùng hiện tại |
+| `PATCH` | `/notifications/:id/read` | Đánh dấu thông báo `SENT` của chính người dùng hiện tại đã đọc; lặp lại an toàn |
 | `POST` | `/notifications/test` | Gửi thử push tới thiết bị của mình (chỉ dev hoặc System Admin trên production) |
 | `POST` | `/notifications/trigger-expiry-check` | Kích hoạt quét nhắc hạn thủ công để kiểm thử/demo (dev hoặc System Admin) |
 | `POST` | `/notifications/trigger-pending-delivery` | Kích hoạt gửi ngay các thông báo `PENDING` trong hàng đợi |
@@ -98,6 +100,8 @@ Không thay đổi `prisma/schema.prisma` hay thêm migration mới; toàn bộ 
 ### Chế độ dry-run Firebase
 
 Nếu chưa cấu hình đủ `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FirebaseService` tự chuyển sang chế độ **dry-run**: ghi log tiêu đề/nội dung và trả `providerMessageId = "dry-run-..."` để không làm gián đoạn quá trình phát triển hoặc chạy test.
+
+`SENT` biểu thị FCM chấp nhận ít nhất một lần gửi, không phải xác nhận thiết bị đã hiển thị. Hộp thư chỉ cho người dùng đánh dấu đã đọc những bản ghi `SENT` thuộc chính họ.
 
 ## 7. Kiểm thử
 

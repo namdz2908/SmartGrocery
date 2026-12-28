@@ -643,12 +643,14 @@ model NotificationLog {
   providerMessageId String?            @map("provider_message_id") @db.Text
   errorMessage      String?            @map("error_message") @db.Text
   sentAt            DateTime?          @map("sent_at") @db.Timestamptz(6)
+  readAt            DateTime?          @map("read_at") @db.Timestamptz(6)
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user  User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
   group FamilyGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt(sort: Desc)], map: "notification_logs_user_time_idx")
+  @@index([userId, status, readAt], map: "notification_logs_user_unread_idx")
   @@map("notification_logs")
 }
 

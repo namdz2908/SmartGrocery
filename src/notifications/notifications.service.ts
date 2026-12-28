@@ -1,4 +1,9 @@
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
 import { NotificationStatus } from '../../generated/prisma/enums';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
@@ -72,6 +77,7 @@ export class NotificationsService {
           body: true,
           status: true,
           sentAt: true,
+          readAt: true,
           createdAt: true,
         },
       }),
@@ -82,6 +88,50 @@ export class NotificationsService {
       data,
       meta: { page: query.page, pageSize: query.pageSize, total },
     };
+  }
+
+  async unreadCountForUser(userId: string) {
+    const count = await this.prisma.notificationLog.count({
+      where: {
+        userId,
+        status: NotificationStatus.SENT,
+        readAt: null,
+      },
+    });
+    return { count };
+  }
+
+  async markAsRead(userId: string, id: string) {
+    const changed = await this.prisma.notificationLog.updateMany({
+      where: {
+        id,
+        userId,
+        status: NotificationStatus.SENT,
+        readAt: null,
+      },
+      data: { readAt: new Date() },
+    });
+    const notification = await this.prisma.notificationLog.findFirst({
+      where: { id, userId, status: NotificationStatus.SENT },
+      select: {
+        id: true,
+        groupId: true,
+        notificationType: true,
+        title: true,
+        body: true,
+        status: true,
+        sentAt: true,
+        readAt: true,
+        createdAt: true,
+      },
+    });
+    if (!notification) {
+      throw new NotFoundException('Notification not found');
+    }
+    if (changed.count === 0 && notification.readAt == null) {
+      throw new NotFoundException('Notification not found');
+    }
+    return notification;
   }
 
   /** Tạo NotificationLog (PENDING) rồi gửi ngay qua FCM và cập nhật kết quả. */
